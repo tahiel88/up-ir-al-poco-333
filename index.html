@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="description" content="UP IR AL POCO: 3:33 — terror cooperativo en Laferrere." />
+  <title>UP IR AL POCO: 3:33</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='black'/><text x='50' y='62' font-size='34' text-anchor='middle' fill='%23e33' font-family='monospace'>3:33</text></svg>" />
+</head>
+<body>
+  <canvas id="game" class="hidden"></canvas>
+
+  <!-- efectos de pantalla -->
+  <div id="vignette"></div>
+  <div id="static"></div>
+  <div id="ghostfx"><span>estás "en el grupo"<br><small>buscá el punto de RESCATE · tus amigos te pueden salvar</small></span></div>
+  <div id="red"></div>
+  <div id="blackout"></div>
+  <canvas id="scare"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="h-top">
+      <div id="h-clock">3:33</div>
+      <div id="h-obj"></div>
+    </div>
+    <div id="h-stats">
+      <div class="h-row"><span id="h-char"></span> <span id="h-pilas">🔋×0</span></div>
+      <div class="bar"><i id="bar-san"></i><b>CORDURA</b></div>
+      <div class="bar bat"><i id="bar-bat"></i><b>LINTERNA</b></div>
+      <div class="bar sta"><i id="bar-sta"></i><b>AIRE</b></div>
+      <div class="h-row small"><span id="h-abil"></span> · <span id="h-cd">LISTA</span></div>
+    </div>
+    <canvas id="minimap" width="140" height="140"></canvas>
+    <button id="b-pause" class="iconbtn">⏸</button>
+    <div id="h-mic">🎙 hablando</div>
+    <div id="prompt"></div>
+    <div id="toast"></div>
+    <div id="subs"></div>
+    <div id="peek"></div>
+    <div id="examine"></div>
+    <div id="card"></div>
+    <div id="marks"></div>
+    <div id="clickhint">Hacé click para mirar · WASD moverte · Shift correr</div>
+  </div>
+
+  <!-- controles táctiles -->
+  <div id="touch" class="hidden">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="tbtns">
+      <button class="tbtn" id="b-act">✋</button>
+      <button class="tbtn" id="b-flash">🔦</button>
+      <button class="tbtn" id="b-abil">⚡</button>
+      <button class="tbtn" id="b-phone">📱<span id="phone-badge"></span></button>
+      <button class="tbtn" id="b-talk">🎙</button>
+      <button class="tbtn" id="b-give">🔋</button>
+    </div>
+  </div>
+
+  <!-- celular del juego -->
+  <div id="phone">
+    <div class="p-head"><button class="p-close">←</button><div class="p-avatar">🆙</div><div><div class="p-title"></div><div class="p-sub"></div></div></div>
+    <div class="p-list"></div>
+    <div class="p-typing"></div>
+    <div class="p-bar"><input class="p-input" placeholder="Mensaje" maxlength="200" autocomplete="off" /><button class="p-send">➤</button></div>
+  </div>
+  <div id="call"><div class="c-ava">👤</div><div class="c-name"></div><div class="c-sub">Videollamada entrante…</div><div class="c-btns"><button class="c-no">✖</button><button class="c-yes">📹</button></div></div>
+  <div id="keypad"><div class="k-disp">____</div><div class="k-grid">
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button data-k="c">C</button><button data-k="0">0</button><button data-k="x">✖</button></div></div>
+  <div id="ending"></div>
+
+  <!-- pantallas -->
+  <div id="screens">
+    <section id="s-warn" class="screen on">
+      <h1 class="type">ADVERTENCIA</h1>
+      <p>Este juego tiene <b>sustos repentinos</b>, sonidos fuertes y <b>destellos de luz</b>.</p>
+      <p>Si sos sensible a los destellos, elegí el modo sin destellos: los reemplaza por un fundido a negro.</p>
+      <p class="dim">Mejor con auriculares. De madrugada. Con el grupo.</p>
+      <div class="col"><button class="btn" id="w-ok">Entiendo, jugar</button><button class="btn ghost" id="w-noflash">Jugar SIN destellos</button></div>
+    </section>
+
+    <section id="s-menu" class="screen">
+      <div class="logo"><div class="type big">UP IR AL POCO</div><div class="type huge">3:33</div><div class="dim">Gregorio de Laferrere · La Matanza</div></div>
+      <div class="col">
+        <button class="btn" id="m-create">Crear sala (online)</button>
+        <div class="row"><input id="m-code" inputmode="numeric" maxlength="4" placeholder="código" /><button class="btn" id="m-join">Unirme</button></div>
+        <button class="btn" id="m-solo">Un jugador</button>
+        <button class="btn ghost" id="m-gallery">Mensajes perdidos</button>
+        <button class="btn ghost" id="m-options">Opciones</button>
+      </div>
+      <div class="dim foot" id="m-save"></div>
+    </section>
+
+    <section id="s-lobby" class="screen">
+      <div class="chatbox">
+        <div class="p-head"><div class="p-avatar">🆙</div><div><div class="p-title">up ir al poco 🆙</div><div class="p-sub" id="l-sub">sala de espera</div></div></div>
+        <div id="l-code"></div>
+        <div id="l-log" class="p-list"></div>
+        <div class="l-pick" id="l-pick"></div>
+        <div class="row wrap" id="l-actions">
+          <button class="btn small" id="l-copy">Copiar link para el grupo</button>
+          <select id="l-chapter" class="small"></select>
+          <button class="btn small" id="l-start">Empezar</button>
+          <button class="btn small ghost" id="l-back">Salir</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="s-options" class="screen">
+      <h2 class="type">OPCIONES</h2>
+      <div class="opts">
+        <label>Volumen <input type="range" id="o-volume" min="0" max="1" step="0.05" /></label>
+        <label>Sensibilidad <input type="range" id="o-sensitivity" min="0.3" max="2.5" step="0.1" /></label>
+        <label>Calidad <select id="o-quality"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+        <label><input type="checkbox" id="o-screamers" /> Screamers</label>
+        <label><input type="checkbox" id="o-flashes" /> Destellos (apagado = fundido a negro)</label>
+        <label><input type="checkbox" id="o-voice" /> Chat de voz de proximidad</label>
+        <label><input type="checkbox" id="o-gyro" /> Giroscopio (celular)</label>
+        <label><input type="checkbox" id="o-invertY" /> Invertir eje vertical</label>
+      </div>
+      <p class="dim">La calidad se aplica al empezar la próxima partida.</p>
+      <button class="btn" id="o-back">Volver</button>
+    </section>
+
+    <section id="s-gallery" class="screen">
+      <h2 class="type">MENSAJES PERDIDOS <span id="g-count"></span></h2>
+      <div id="g-list"></div>
+      <button class="btn" id="g-back">Volver</button>
+    </section>
+
+    <section id="s-solo" class="screen">
+      <h2 class="type">¿QUIÉN SOS?</h2>
+      <p class="dim">Los otros tres los maneja la IA.</p>
+      <div class="l-pick" id="solo-pick"></div>
+      <div class="row"><select id="solo-chapter"></select><button class="btn ghost" id="solo-back">Volver</button></div>
+    </section>
+
+    <section id="s-pause" class="screen">
+      <h2 class="type">PAUSA</h2>
+      <p class="dim">(en online el juego sigue corriendo)</p>
+      <div class="col"><button class="btn" id="p-resume">Seguir</button><button class="btn ghost" id="p-options">Opciones</button><button class="btn ghost" id="p-exit">Salir al menú</button></div>
+      <div class="dim help" id="p-help"></div>
+    </section>
+
+    <section id="s-msg" class="screen">
+      <h2 class="type" id="msg-title"></h2>
+      <p id="msg-text"></p>
+      <div class="col"><button class="btn" id="msg-ok">OK</button></div>
+    </section>
+  </div>
+
+  <div id="rotate"><div>📱↻</div><p>Girá el celu a horizontal</p></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
