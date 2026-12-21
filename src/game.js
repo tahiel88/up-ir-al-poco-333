@@ -360,6 +360,7 @@ export class Game {
       case 'askName': PhoneUI.askName(t => this.isHost ? this.chapter.onName(this.D, t, this.myChar) : this.net.toHost({ t: 'name', text: t })); break;
       case 'tvbar': { Audio.babble(10, 180, 0.3, 14, -7, true); this.hud.subtitle('📺 Relator', '¡GOOOL! ¡GOL DE DEMBÉLÉ!', '#bfb'); const b = buildCharacter('benja', { label: false }); b.position.set(16.5, 0, -5.8); b.rotation.y = -PI2 / 4; this.scene.add(b); setTimeout(() => this.scene.remove(b), 4500); break; }
       case 'ending': this.ending(e); break;
+      default: this.chapter.onEv?.(this, e);
     }
   }
   playSfx(e) {

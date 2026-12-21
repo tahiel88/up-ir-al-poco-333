@@ -1,0 +1,116 @@
+// estadio.js — Capítulo 4 "EL ESTADIO": la cancha de Deportivo Laferrere de noche
+// (Osvaldo Magnasco y Rodney). El lugar es real; todo lo que pasa adentro es ficción.
+import * as THREE from 'three';
+import { textTex } from '../util.js';
+import { PI, once, street, houseRow } from './helpers.js';
+
+// tribuna escalonada: from (x0,z0) a (x1,z1); dir = hacia dónde sube (+1/-1 en z o x)
+export function tribuna(W, x0, x1, z0, z1, axis, steps = 7, mat = 'cordon') {
+  const along = axis === 'z';
+  for (let i = 0; i < steps; i++) {
+    const h = 0.5 + i * 0.55;
+    if (along) { const d = (z1 - z0) / steps; const zc = z0 + d * (i + 0.5); W.box((x0 + x1) / 2, h / 2, zc, Math.abs(x1 - x0), h, Math.abs(d), mat, { collide: false }); }
+    else { const d = (x1 - x0) / steps; const xc = x0 + d * (i + 0.5); W.box(xc, h / 2, (z0 + z1) / 2, Math.abs(d), h, Math.abs(z1 - z0), mat, { collide: false }); }
+  }
+  W.colliders.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
+}
+
+const C4 = {
+  n: 4, title: 'EL ESTADIO', sub: 'Deportivo Laferrere — Osvaldo Magnasco y Rodney, de noche',
+  build(W) {
+    W.floor(-70, -60, 70, 80, 'tierra', 'tierra', -0.02);
+    // calles de afuera
+    street(W, -70, 40, 70, 50, 'asfalto'); W.floor(-70, 37, 70, 40, 'vereda', 'baldosa', 0.01);
+    houseRow(W, 'n', 50, -66, 66, [], 41);
+    W.sign(-6, 2.6, 39.2, 0, 2.4, 0.5, 'OSVALDO MAGNASCO', { bg: '#1a4a8a', fg: '#fff', size: 26, bold: true, w: 256, h: 48, double: true });
+    W.sign(8, 2.6, 39.2, 0, 1.6, 0.5, 'RODNEY', { bg: '#1a4a8a', fg: '#fff', size: 30, bold: true, w: 256, h: 48, double: true });
+    W.cyl(-6, 1.3, 39.2, 0.04, 2.6, 'metal');
+    // paredón perimetral pintado y portón
+    W.wall(-46, 36, 46, 36, 'revoqueV', 4, [[0, 4]]); W.wall(-46, -40, 46, -40, 'revoqueV', 4);
+    W.wall(-46, -40, -46, 36, 'revoqueV', 4); W.wall(46, -40, 46, 36, 'revoqueV', 4);
+    W.sign(-14, 2.4, 36.12, 0, 9, 1.2, 'DEPORTIVO LAFERRERE', { bg: null, fg: '#1a5fb4', size: 70, bold: true, font: 'Impact, sans-serif', w: 1024, h: 128 });
+    W.sign(14, 2.2, 36.12, 0, 5, 1, ['LAFE', 'CORAZÓN'], { bg: null, fg: '#ddd', size: 44, bold: true, font: 'Impact, sans-serif', w: 512, h: 128, rot: -0.05 });
+    W.door('porton', 0, 36, 4, 'x', { mat: 'chapa', label: 'Portón del estadio', locked: 'porton', lockedMsg: 'El portón tiene una cadena. Del otro lado se escucha una hinchada… y se corta.' });
+    W.add({ id: 'cadena', kind: 'item', x: 1.6, z: 37, r: 1.6, label: 'Forzar la cadena del portón' });
+    // cancha
+    W.floor(-30, -20, 30, 20, 'pasto', 'pasto', 0.012);
+    const line = (x, z, w, d) => W.box(x, 0.02, z, w, 0.01, d, 'blanco', { collide: false });
+    line(0, 0, 0.12, 40); line(0, -20, 60, 0.12); line(0, 20, 60, 0.12); line(-30, 0, 0.12, 40); line(30, 0, 0.12, 40);
+    for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2; W.box(Math.cos(a) * 5, 0.02, Math.sin(a) * 5, 1.4, 0.01, 0.12, 'blanco', { collide: false, ry: -a + PI / 2 }); }
+    for (const x of [-30, 30]) { W.box(x, 2.2, 0, 0.12, 0.12, 7.4, 'blanco', { collide: false }); W.box(x, 1.1, -3.6, 0.12, 2.2, 0.12, 'blanco'); W.box(x, 1.1, 3.6, 0.12, 2.2, 0.12, 'blanco'); }
+    W.rejaLine(-32, -22, 32, -22, 2.4); W.rejaLine(-32, 22, -8.5, 22, 2.4); W.rejaLine(-5.5, 22, 32, 22, 2.4); W.rejaLine(-32, -22, -32, 22, 2.4); W.rejaLine(32, -22, 32, 22, 2.4);
+    // tribunas
+    tribuna(W, -30, 30, -24, -36, 'z', 8); tribuna(W, 14, 32, 24, 34, 'z', 6);
+    tribuna(W, -34, -44, -20, 20, 'x', 6, 'revoque'); tribuna(W, 34, 44, -20, 20, 'x', 6, 'revoque');
+    // vestuarios bajo la tribuna sur (con túnel a la cancha)
+    W.floor(-14, 24, 0, 34, 'baldosaB', 'baldosa', 0.02); W.room(-14, 24, 0, 34, 'interiorB', { n: [[-7, 1.6]], e: [[29, 1.2]] }, 2.8);
+    W.wall(-7, 26, -7, 34, 'interiorB', 2.8, [[28, 1.2]]);
+    W.floor(-8.5, 22, -5.5, 24, 'cordon', 'baldosa', 0.02); W.wall(-8.5, 22, -8.5, 24, 'revoque', 2.6); W.wall(-5.5, 22, -5.5, 24, 'revoque', 2.6); W.ceil(-8.5, 22, -5.5, 24, 2.6);
+    W.door('pVestuario', 0, 29, 1.2, 'z', { mat: 'chapa', label: 'Puerta del vestuario', locked: 'vestuario', lockedMsg: 'Trabada desde afuera.' });
+    for (let i = 0; i < 4; i++) { W.box(-13.6, 2, 27 + i * 1.8, 0.1, 0.1, 0.4, 'metal', { collide: false }); }
+    for (let i = 0; i < 6; i++) W.box(-3, 0.25, 26 + i * 1.3, 2.4, 0.5, 0.4, 'madera', { low: true, collide: false });
+    W.colliders.push({ x0: -4.2, x1: -1.8, z0: 25.5, z1: 33.5, low: true });
+    // cabina de transmisión
+    W.floor(34, -34, 40, -28, 'madera', 'baldosa', 0.02); W.room(34, -34, 40, -28, 'revoqueR', { w: [[-31, 1.1]] }, 2.6);
+    W.box(39.4, 0.5, -31, 0.8, 1, 3, 'madera');
+    // torres de luz
+    W.towers = [];
+    for (const [x, z] of [[-36, -26], [36, -26], [-36, 26], [36, 26]]) {
+      W.cyl(x, 10, z, 0.35, 20, 'metal', { collide: true });
+      W.box(x, 20.5, z, 3.5, 2, 0.4, 'negro', { collide: false, ry: Math.atan2(-x, -z) });
+      W.towers.push(W.lamp(x * 0.92, z * 0.92, { indoor: true, h: 20, color: 0xeef4ff, range: 45, power: 1.8, broken: true }));
+    }
+    // tablero
+    W.box(-44.5, 6, 0, 0.4, 4, 9, 'negro', { collide: false });
+    W.tablero = W.sign(-44.25, 6, 0, PI / 2, 8.4, 3.4, ['LAFE  3 – 33  ???', '3:33'], { bg: '#050505', fg: '#ffb000', size: 56, bold: true, w: 1024, h: 384 });
+    W.cyl(-44.5, 2, -3, 0.15, 4, 'metal'); W.cyl(-44.5, 2, 3, 0.15, 4, 'metal');
+    // faroles de la calle y luces de pasillo
+    for (let x = -60; x <= 60; x += 20) W.lamp(x, 38.5, { h: 5, broken: x === 20, flicker: x === -20 });
+    W.lamp(-7, 29, { indoor: true, h: 2.7, color: 0xcfe8ff, flicker: true, range: 7 }); W.lamp(37, -31, { indoor: true, h: 2.5, color: 0xffd9a0, range: 5, power: 0.6 });
+    W.lamp(0, 30, { indoor: true, h: 3.4, color: 0xff9a3c, range: 8, power: 0.7 });
+    W.pila('pila1', -12, 33, 0.9); W.pila('pila2', 38, -33, 1); W.pila('pila3', 12, 23, 0.5);
+    [[-40, 30], [40, 30], [-20, -38], [20, -38], [-10, 30.5], [37, -29], [-44, -36]].forEach(([x, z], i) => W.note(22 + i, x, z));
+    W.hideSpot('banco', -3, 31, 'Esconderte abajo del banco del vestuario', [-3, 0.4, 31]);
+    W.hideSpot('cabina', 39, -33, 'Esconderte abajo de la consola', [39, 0.5, -33]);
+    W.hideSpot('suplentes', 12, 21, 'Esconderte en el banco de suplentes', [12, 0.6, 21]);
+    W.box(12, 0.9, 21.3, 6, 1.8, 0.6, 'chapa', { collide: false });
+    W.colliders.push({ x0: -70, x1: -66, z0: -60, z1: 80 }, { x0: 66, x1: 70, z0: -60, z1: 80 }, { x0: -70, x1: 70, z0: 56, z1: 60 });
+    W.zone({ id: 'adentro', x0: -32, x1: 32, z0: -22, z1: 22 });
+    W.zone({ id: 'centro', x0: -3, x1: 3, z0: -3, z1: 3 });
+    W.zone({ id: 'tunel', x0: -8.5, x1: -5.5, z0: 22, z1: 26 });
+    W.zone({ id: 'salida', x0: -6, x1: 6, z0: 37, z1: 48, all: true });
+    W.zone({ id: 'tribuna', x0: -30, x1: 30, z0: -24, z1: -21 });
+    return {
+      spawns: [[0, 45, 0], [1.5, 45.5, 0], [-1.5, 45.5, 0], [0, 46.5, 0]], respawn: [4, 42],
+      nodes: [[0, 42], [0, 33], [-20, 30], [20, 30], [-20, 15], [20, 15], [-20, -15], [20, -15], [0, 0], [-7, 23], [-7, 29], [-10, 29], [-3, 27], [3, 29], [10, 30], [37, -31], [40, 25], [-40, 25], [33, -30]],
+      fog: [2, 34], ambient: 0.32,
+    };
+  },
+  steps: [
+    { obj: 'Entren al estadio de Deportivo Laferrere', pin: [0, 36] },
+    { obj: 'Vayan al círculo central', pin: [0, 0] },
+    { obj: 'Escapen por el túnel de los vestuarios', pin: [-7, 23] },
+    { obj: 'Salgan por la puerta del vestuario y huyan a la calle', pin: [0, 42] },
+  ],
+  onStart(D) {
+    D.after(2, () => D.say('benja', 'el estadio de Lafe, genio. ¿Qué hacemos acá?'));
+    D.after(4, () => D.say('maxi', 'ODIO EL FÚTBOL DE NOCHE'));
+  },
+  onStep(D, s) {
+    if (s === 1) { D.ev({ k: 'towers', on: true }); D.say('tahiel', '¿quién prendió las torres?'); }
+    if (s === 2) { D.ev({ k: 'towers', on: false }); D.after(1.5, () => D.enemyOn(30, 0, 'chase')); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
+    if (s === 3) { D.flag('vestuario', true); D.door('pVestuario', true); }
+  },
+  onEv(G, e) { if (e.k === 'towers') G.world.towers.forEach(l => { l.broken = !e.on; }); },
+  onAct(D, it, by) {
+    if (it.id === 'cadena') { D.take('cadena'); D.flag('porton', true); D.door('porton', true); D.sfx('door', { x: 0, z: 36 }); D.toast('La cadena estaba floja. El portón se abre solo el resto del camino.'); return true; }
+    return false;
+  },
+  onZone(D, id) {
+    if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
+    if (id === 'centro' && D.ws.step === 1) D.setStep(2);
+    if (id === 'tunel' && D.ws.step === 2) D.setStep(3);
+    if (id === 'salida' && D.ws.step === 3) D.end();
+  },
+};
+export default C4;

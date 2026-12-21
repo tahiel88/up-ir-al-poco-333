@@ -11,6 +11,7 @@ import { CHAPTERS } from './chapters.js';
 
 const $ = s => document.querySelector(s);
 const opts = loadOptions();
+const DEBUG = new URLSearchParams(location.search).has('debug');
 let game = null, net = null, lobby = null;
 
 if (isTouch) document.body.classList.add('touch');
@@ -36,7 +37,7 @@ function afterWarn() {
 }
 function refreshMenu() {
   const sv = loadSave(); $('#m-save').textContent = sv ? `Partida guardada en este dispositivo: Capítulo ${sv.ch}` : '';
-  const fill = sel => { sel.innerHTML = ''; const max = sv ? sv.ch : 1; for (let i = 1; i <= max; i++) { const o = document.createElement('option'); o.value = i; o.textContent = `Cap. ${i}: ${CHAPTERS[i - 1].title}`; sel.appendChild(o); } sel.value = max; };
+  const fill = sel => { sel.innerHTML = ''; const max = DEBUG ? CHAPTERS.length : Math.min(CHAPTERS.length, sv ? sv.ch : 1); for (let i = 1; i <= max; i++) { const o = document.createElement('option'); o.value = i; o.textContent = `Cap. ${i}: ${CHAPTERS[i - 1].title}`; sel.appendChild(o); } sel.value = Math.min(max, sv ? sv.ch : 1); };
   fill($('#l-chapter')); fill($('#solo-chapter'));
 }
 
@@ -90,16 +91,27 @@ function startSolo(char) {
 function startGame(o) {
   hideScreens(); Audio.init();
   if (isTouch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); }
-  game = new Game({ ...o, options: opts, onExit: () => { game = null; net?.close(); net = null; lobby = null; history.replaceState(null, '', location.pathname + keepPeerParam()); refreshMenu(); show('s-menu'); } });
+  game = new Game({ ...o, options: opts, onExit: () => { game = null; if ($('#dbg')) $('#dbg').style.display = 'none'; net?.close(); net = null; lobby = null; history.replaceState(null, '', location.pathname + keepPeerParam()); refreshMenu(); show('s-menu'); } });
   game.hud.pause = () => openPause();
-  if (new URLSearchParams(location.search).has('debug')) window.__game = game;
+  if (DEBUG) { window.__game = game; if (o.isHost) debugPanel(); }
   if (o.isHost && !o.offline) game.lobbyHook = (d, from) => hostLobbyMsg(d, from);
   $('#b-pause').onclick = () => openPause();
   $('#p-help').innerHTML = isTouch
     ? 'Joystick izquierdo: moverte (al borde = correr) · Arrastrá a la derecha: mirar<br>✋ acción · 🔦 linterna · ⚡ habilidad · 📱 celu · 🎙 hablar · 🔋 dar pila'
     : 'WASD moverte · Shift correr · Mouse mirar · E acción · F linterna · Q habilidad<br>TAB celu · V (mantener) hablar · G dar pila · Esc pausa';
 }
-function keepPeerParam() { const p = new URLSearchParams(location.search).get('peer'); return p ? '?peer=' + p : ''; }
+// selector de capítulo para probar rápido (sólo con ?debug=1, sólo el anfitrión)
+function debugPanel() {
+  let d = $('#dbg'); if (!d) { d = document.createElement('div'); d.id = 'dbg'; document.body.appendChild(d); }
+  d.innerHTML = '<b>DEBUG</b> ' + CHAPTERS.map(c => `<button data-n="${c.n}">${c.n}</button>`).join('') + ' <button data-s="1">paso+</button>';
+  d.style.display = '';
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b || !game) return;
+    if (b.dataset.n) game.emitEv({ k: 'chap', n: +b.dataset.n });
+    else if (b.dataset.s) game.D.setStep(Math.min(game.chapter.steps.length - 1, game.ws.step + 1));
+  };
+}
+function keepPeerParam() { const q = new URLSearchParams(location.search); const o = new URLSearchParams(); if (q.get('peer')) o.set('peer', q.get('peer')); if (q.has('debug')) o.set('debug', q.get('debug') || '1'); const s = o.toString(); return s ? '?' + s : ''; }
 function openPause() { document.exitPointerLock?.(); show('s-pause'); }
 $('#p-resume').onclick = () => { hideScreens(); if (!isTouch) $('#game').requestPointerLock?.(); };
 $('#p-options').onclick = () => { optsBack = 's-pause'; openOptions(); };

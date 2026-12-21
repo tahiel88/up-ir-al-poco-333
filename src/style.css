@@ -146,3 +146,7 @@ input, select { background: #111; color: #eee; border: 1px solid #333; padding: 
   .big { font-size: 22px; } .huge { font-size: 52px; } .btn { padding: 8px 14px; font-size: 14px; } .col { gap: 6px; }
   #screens .screen { gap: 6px; padding: 10px; } #m-code { padding: 7px; }
 }
+
+/* selector de capítulo (modo debug) */
+#dbg { position: fixed; z-index: 60; right: 4px; top: 190px; max-width: 150px; background: rgba(0,0,0,.75); color: #fe6; font: 12px var(--type); padding: 4px 6px; border: 1px solid #fe6; border-radius: 6px; }
+#dbg button { background: #222; color: #fe6; border: 1px solid #555; margin: 0 2px; padding: 2px 7px; font: inherit; cursor: pointer; }
