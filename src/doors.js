@@ -7,12 +7,12 @@ import { Audio } from './audio.js';
 
 // Tipos: duración base (s), ángulo de apertura, cómo se mueve y qué suena.
 export const DOOR_TYPES = {
-  madera: { dur: 0.75, ang: 1.45, move: 'hinge', snd: 'wood' },
-  chapa: { dur: 0.85, ang: 1.4, move: 'hinge', snd: 'metal', mat: 'chapa' },
-  bano: { dur: 0.65, ang: 1.45, move: 'hinge', snd: 'wood', traba: true },
+  madera: { dur: 0.75, ang: 1.57, move: 'hinge', snd: 'wood' },
+  chapa: { dur: 0.85, ang: 1.57, move: 'hinge', snd: 'metal', mat: 'chapa' },
+  bano: { dur: 0.65, ang: 1.57, move: 'hinge', snd: 'wood', traba: true },
   placard: { dur: 0.7, ang: 1.5, move: 'double', snd: 'wood', h: 2.2, col: false },
-  porton: { dur: 0.9, ang: 1.45, move: 'double', snd: 'metal', mat: 'chapa' },
-  tranquera: { dur: 0.9, ang: 1.5, move: 'hinge', snd: 'gate', mat: 'madera', h: 1.3 },
+  porton: { dur: 0.9, ang: 1.57, move: 'double', snd: 'metal', mat: 'chapa' },
+  tranquera: { dur: 0.9, ang: 1.57, move: 'hinge', snd: 'gate', mat: 'madera', h: 1.3 },
   reja: { dur: 0.8, move: 'slide', snd: 'slide', mat: 'rejas' },
   persiana: { dur: 0.9, move: 'roll', snd: 'roll', mat: 'persiana' },
   molinete: { dur: 0.6, move: 'turn', snd: 'ratchet', mat: 'metal' },
@@ -141,7 +141,7 @@ function syncCol(d) {
   const closed = Math.abs(d.cur) < 0.02;
   d.col.off = !closed;
   if (closed) { d.segs.forEach(s => { s.off = true; }); return; }
-  leafPts(d, d.cur, P1); const r = 0.1;
+  leafPts(d, d.cur, P1); const r = 0.06; // hoja finita: abierta del todo deja libre el vano
   d.segs.forEach((s, i) => { if (i * 2 >= P1.length) { s.off = true; return; } s.off = false; s.x0 = P1[i * 2] - r; s.x1 = P1[i * 2] + r; s.z0 = P1[i * 2 + 1] - r; s.z1 = P1[i * 2 + 1] + r; });
 }
 // Arranque: deja todo en el estado del ws sin animar ni sonar.

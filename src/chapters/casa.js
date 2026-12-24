@@ -48,7 +48,7 @@ const C1 = {
     W.box(0.5, 0.4, 11.3, 0.5, 0.8, 0.6, 'blanco'); W.box(3.3, 0.8, 11.6, 0.6, 0.3, 0.4, 'blanco');
     const mirror = W.sign(3.3, 1.6, 11.88, PI, 0.6, 0.8, ' ', { bg: '#1a2328' });
     // pieza de Tahiel
-    W.box(8.8, 0.25, 10.5, 1.4, 0.5, 2.1, 'colchon', { low: true });
+    W.box(8.95, 0.25, 11.25, 2.1, 0.5, 1.4, 'colchon', { low: true }); // cama a lo ancho, contra la pared: queda paso libre a la mesa de luz
     W.box(4.45, 1.1, 11.4, 0.7, 2.2, 1.0, 'madera'); // placard de dos hojas
     W.door('placard', 4.84, 11.4, 0.96, 'z', { type: 'placard', side: 1, h: 2.1, y0: 0.05, label: 'Abrir el placard', face: 0.6 });
     W.add({ id: 'placardAdentro', kind: 'look', x: 5.2, z: 11.4, r: 1.2, label: 'Mirar adentro del placard', text: 'Camperas, la mochila del colegio y, atrás de todo, una caja de zapatillas con fotos del grupo. En todas hay un espacio vacío, como si faltara alguien.', cond: ws => !!ws?.doors?.placard });
@@ -62,6 +62,7 @@ const C1 = {
     W.box(2, 0.9, 20.5, 2, 1.8, 1, 'ladrillo'); W.cable(1, 2, 15, 15, 2, 15);
     const lv = (id, x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), new THREE.MeshLambertMaterial({ color: 0x993322 })); m.position.set(x, 1.3, 21.8); W.root.add(m); W.add({ id, kind: 'lever', x, z: 21.5, y: 1.3, r: 1.5, label: 'Levantar traba', mesh: null, lever: m }); };
     lv('trabaA', 6.4); lv('trabaB', 9.6);
+    W.inter.filter(i => i.kind === 'lever').forEach(i => { i.cond = ws => !ws.flags.trabas; });
     // interactivos
     W.add({ id: 'heladera', kind: 'look', host: true, x: 15.1, z: 1.2, r: 1.6, label: 'Abrir heladera', text: 'Un frasco de cheddar, medio sachet de mayonesa y un imán: "Mi top 3: Rumba, Surtidas, Block".' });
     W.add({ id: 'papitas', kind: 'look', x: 11.6, z: 4, r: 1.5, label: 'Mirar la mesa', text: 'Papitas picantes rojas. Alguien dejó el paquete abierto. Están todas mordidas a la mitad.' });
@@ -69,7 +70,7 @@ const C1 = {
     W.add({ id: 'espejo', kind: 'look', host: true, x: 3.3, z: 11.2, r: 1.3, label: 'Mirarte al espejo', text: 'Tu reflejo te mira. Parpadea medio segundo tarde.' });
     W.add({ id: 'linterna', kind: 'item', x: 9.6, z: 9.4, y: 0.6, r: 1.4, label: 'Agarrar linterna', mesh: lint });
     W.add({ id: 'llaves', kind: 'item', x: 10.2, z: 0.8, y: 0.95, r: 1.4, label: 'Agarrar llaves del patio', mesh: keys, cond: ws => ws.step >= 1 });
-    W.hideSpot('cama', 8.8, 10.5, 'Meterte debajo de la cama', [8.8, 0.25, 10.5]);
+    W.hideSpot('cama', 8.95, 11.25, 'Meterte debajo de la cama', [8.95, 0.25, 11.25]);
     W.hideSpot('placard', 4.5, 11.0, 'Esconderte en el placard', [4.5, 1.5, 11.3]);
     // cargas: cargador en la mesa de luz, zapatilla abajo del escritorio, power bank en el cajón, cargador enchufado en el living, pilas del control
     W.enchufe('cargMesa', 9.95, 9.25, 0.62, 'el cargador de la mesa de luz');
@@ -85,10 +86,11 @@ const C1 = {
     W.lamp(4, 3.5, { indoor: true, h: 2.75, color: 0xffd9a0, flicker: true, range: 7 });
     W.lamp(12, 3.5, { indoor: true, h: 2.75, color: 0xffd9a0, broken: true });
     W.lamp(8, 8, { indoor: true, h: 2.75, color: 0xffd9a0, flicker: true, range: 6, power: 0.6 });
+    W.lamp(8, 26, { h: 5, color: 0xffa040, range: 14 }); // farol de la calle de atrás: con el portón abierto se ve la salida
     W.lamp(3, -5, { h: 5 }); W.lamp(19, -5, { h: 5, flicker: true }); W.lamp(13, 13.5, { indoor: true, h: 2.5, color: 0xff9a3c, range: 9 });
     // notas
-    [[1, 1], [6.5, 6.5], [15, 6], [0.8, 9.6], [9.5, 11.6], [15.5, 9.6], [1, 13], [15, 21]].forEach(([x, z], i) => W.note(i, x, z));
-    recuerdo(W, 'gorra', 9.3, 11.3, 0.55, { label: 'Agarrar la gorra negra de Tahiel (Recuerdo)' });
+    [[1, 1], [6.5, 6.5], [15, 6], [0.8, 9.6], [7.45, 11.6], [15.5, 9.6], [1, 13], [15, 21]].forEach(([x, z], i) => W.note(i, x, z));
+    recuerdo(W, 'gorra', 9.0, 10.85, 0.55, { label: 'Agarrar la gorra negra de Tahiel (Recuerdo)' });
     W.zone({ id: 'salida', x0: 6, x1: 10, z0: 22.6, z1: 27, all: true });
     W.zone({ id: 'patio', x0: 0, x1: 16, z0: 12.5, z1: 22 });
     W.mirror = mirror;
@@ -140,12 +142,12 @@ const C1 = {
     if (s === 4) { D.say('benja', 'genio, salgan, salgan'); }
   },
   onAct(D, it, by) {
-    if (it.id === 'linterna') { D.take('linterna'); D.flag('noflash', false); D.toast('Encontraron la linterna. F / 🔦 para prenderla. Las pilas se gastan.'); if (D.ws.step < 2) D.setStep(2); return true; }
-    if (it.id === 'llaves') { D.take('llaves'); D.flag('llaves', true); D.toast('Tienen las llaves del patio.'); D.setStep(3); return true; }
+    if (it.id === 'linterna') { D.take('linterna'); D.checkpoint(8.2, 9.6, 'la linterna'); D.flag('noflash', false); D.toast('Encontraron la linterna. F / 🔦 para prenderla. Las pilas se gastan.'); if (D.ws.step < 2) D.setStep(2); return true; }
+    if (it.id === 'llaves') { D.take('llaves'); D.flag('llaves', true); D.toast('Tienen las llaves del patio.'); D.checkpoint(11, 1.8, 'las llaves'); D.setStep(3); return true; }
     if (it.id === 'heladera') { D.door('puertaHeladera', true, by); D.after(4.5, () => D.door('puertaHeladera', 0)); }
     if (it.id === 'heladera') { if (once(D, 'scr_hel_' + by)) D.scare(by, { kind: 'heladera', post: it.text }); else D.toast(it.text, by); return true; }
     if (it.id === 'espejo') { if (once(D, 'scr_esp_' + by)) D.scare(by, { kind: 'espejo', delay: 1.4, pre: 'Tu reflejo sonríe… tarde.' }); else D.toast('Ahora tu reflejo hace todo bien. Demasiado bien.', by); return true; }
-    if (it.kind === 'lever') return D.lever(it, by, ['trabaA', 'trabaB'], () => { D.flag('trabas', true); D.door('porton', true); D.sfx('door', { x: 8, z: 22 }); D.toast('¡Se abrió el portón!'); D.setStep(4); });
+    if (it.kind === 'lever') return D.lever(it, by, ['trabaA', 'trabaB'], () => { D.flag('trabas', true); D.door('porton', true); D.sfx('door', { x: 8, z: 22 }); D.toast('¡Se abrió el portón!'); D.checkpoint(8, 20.3, 'el portón'); D.setStep(4); });
     return false;
   },
   onZone(D, id, by) { if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },

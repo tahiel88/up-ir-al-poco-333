@@ -19,7 +19,7 @@ export class LocalPlayer {
     p.ry -= inp.look[0]; this.pitch = clamp(this.pitch - inp.look[1], -1.35, 1.35);
     if (this.cool > 0) this.cool -= dt;
     let noise = 0;
-    if (p.hidden) { this.speed = 0; }
+    if (p.hidden || G.inVideoCall?.()) { this.speed = 0; } // durante la videollamada no te movés
     else {
       let mx = inp.mx, mz = inp.mz; if (this.invertT > 0) { mx = -mx; mz = -mz; this.invertT -= dt; }
       const moving = Math.hypot(mx, mz) > 0.1;
@@ -93,8 +93,10 @@ export function updateAI(p, dt, G) {
       const n = (cfg.nodes || []).slice().sort((a, b) => dist2(a[0], a[1], gx, gz) - dist2(b[0], b[1], gx, gz))[0]; if (n) { p.x = n[0]; p.z = n[1]; }
     }
     if (dist2(gx, gz, p.x, p.z) < 1.5) { p.flash = true; ai.actT += dt; if (ai.actT > 0.8 && G.ws.need.act) { ai.actT = 0; G.hostAct(p.id, G.ws.need.act, {}); } }
-  } else if (ghosts.length && qd > 14) {
+  } else if (ghosts.length && qd > 9) {
     gx = cfg.respawn[0]; gz = cfg.respawn[1]; run = true;
+    // muy lejos y sin nadie mirando: aparece cerca del punto de rescate (no se queda trabado contra una pared)
+    if (dist2(gx, gz, p.x, p.z) > 26 && !humans.some(h => !h.ghost && dist2(h.x, h.z, p.x, p.z) < 14)) { const n = (cfg.nodes || []).slice().sort((a, b) => dist2(a[0], a[1], gx, gz) - dist2(b[0], b[1], gx, gz))[0]; if (n) { p.x = p.tx = n[0]; p.z = p.tz = n[1]; } }
     if (dist2(gx, gz, p.x, p.z) < 1.8) { ai.actT += dt; if (ai.actT > 1.5) { ai.actT = 0; G.hostAct(p.id, 'respawn', {}); } }
   } else if (leader) {
     // seguir detrás del líder, cada uno con su lugar

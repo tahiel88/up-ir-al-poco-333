@@ -76,7 +76,7 @@ const C6 = {
     W.lamp(ax, az + 3.5, { h: 3, color: 0xff2a2a, range: 9, power: 0.6, flicker: true });
     W.lamp(0, 76, { h: 5, flicker: true }); W.lamp(19, -23, { indoor: true, h: 2.9, color: 0xffd9a0, range: 5, power: 0.5, flicker: true });
     W.pila('pila1', 21, -21, 0.95); W.pila('pila2', -20, -45, 0.4); W.pila('pila3', 1.5, 30, 0.3);
-    [[-44, 50], [30, 20], [-24, -44], [7.5, -28], [19, -25]].forEach(([x, z], i) => W.note(35 + i, x, z));
+    [[-33, 50], [30, 20], [-20.5, -40], [7.5, -28], [19, -25]].forEach(([x, z], i) => W.note(35 + i, x, z));
     W.powerbank('pbTorre', 21.4, -24.2, 0.95, 40, 'Agarrar power bank de la torre');
     W.enchufe('enchAntena', 1.3, -69.6, 0.7, 'el enchufe oxidado de la radio', 3);
     // el gabinete donde se dejan los 4 Recuerdos
@@ -178,8 +178,9 @@ const C6 = {
   onAct(D, it, by) {
     if (it.id === 'gabinete') {
       if (D.recCount() < 4) { D.toast(`Faltan Recuerdos (${D.recCount()}/4). Sin los cuatro, el Quinto no los deja ir.`, by); return true; }
+      if (D.ws.flags.altar) { D.toast('Los Recuerdos ya están en el gabinete.', by); return true; } // apretar dos veces no hace retroceder la historia
       D.flag('altar', true); D.ev({ k: 'altar' }); D.sfx('static', { v: 0.7 }); D.toast('La gorra, el joystick, el reloj y los lentes. La luz roja se queda quieta un segundo.');
-      D.after(3, () => D.setStep(2)); return true;
+      D.after(3, () => { if (D.ws.step === 1) D.setStep(2); }); return true;
     }
     if (it.kind === 'copy') {
       const fakeId = 'copy' + D.ws.flags.fakeSide;

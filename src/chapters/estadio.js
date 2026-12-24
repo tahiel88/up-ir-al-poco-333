@@ -38,7 +38,9 @@ const C4 = {
     line(0, 0, 0.12, 40); line(0, -20, 60, 0.12); line(0, 20, 60, 0.12); line(-30, 0, 0.12, 40); line(30, 0, 0.12, 40);
     for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2; W.box(Math.cos(a) * 5, 0.02, Math.sin(a) * 5, 1.4, 0.01, 0.12, 'blanco', { collide: false, ry: -a + PI / 2 }); }
     for (const x of [-30, 30]) { W.box(x, 2.2, 0, 0.12, 0.12, 7.4, 'blanco', { collide: false }); W.box(x, 1.1, -3.6, 0.12, 2.2, 0.12, 'blanco'); W.box(x, 1.1, 3.6, 0.12, 2.2, 0.12, 'blanco'); }
-    W.rejaLine(-32, -22, 32, -22, 2.4); W.rejaLine(-32, 22, -8.5, 22, 2.4); W.rejaLine(-5.5, 22, 32, 22, 2.4); W.rejaLine(-32, -22, -32, 22, 2.4); W.rejaLine(32, -22, 32, 22, 2.4);
+    W.rejaLine(-32, -22, 32, -22, 2.4); W.rejaLine(-32, 22, -8.5, 22, 2.4); W.rejaLine(-5.5, 22, 0.5, 22, 2.4); W.rejaLine(3.5, 22, 32, 22, 2.4);
+    // puerta corrediza de la reja: por acá se entra a la cancha (se cierra sola cuando arranca la persecución)
+    W.door('rejaCancha', 2, 22, 3, 'x', { type: 'reja', h: 2.4, label: 'Puerta de la reja', locked: 'rejaAbierta', lockedMsg: 'La reja se cerró sola y tiene candado. Del lado de adentro alguien se ríe.' }); W.rejaLine(-32, -22, -32, 22, 2.4); W.rejaLine(32, -22, 32, 22, 2.4);
     // tribunas
     tribuna(W, -30, 30, -24, -36, 'z', 8); tribuna(W, 14, 32, 24, 34, 'z', 6);
     tribuna(W, -34, -44, -20, 20, 'x', 6, 'revoque'); tribuna(W, 34, 44, -20, 20, 'x', 6, 'revoque');
@@ -72,7 +74,7 @@ const C4 = {
     [[-40, 30], [40, 30], [-20, -38], [20, -38], [-10, 30.5], [37, -29], [-44, -36]].forEach(([x, z], i) => W.note(22 + i, x, z));
     W.enchufe('enchVest', -13.7, 25, 0.5, 'el enchufe del vestuario');
     W.powerbank('pbCabina', 39.3, -30, 1.05, 40, 'Agarrar power bank de la cabina');
-    W.hideSpot('banco', -3, 31, 'Esconderte abajo del banco del vestuario', [-3, 0.4, 31]);
+    W.hideSpot('banco', -1.5, 31, 'Esconderte abajo del banco del vestuario', [-3, 0.4, 31]);
     W.hideSpot('cabina', 39, -33, 'Esconderte abajo de la consola', [39, 0.5, -33]);
     W.hideSpot('suplentes', 12, 21, 'Esconderte en el banco de suplentes', [12, 0.6, 21]);
     W.box(12, 0.9, 21.3, 6, 1.8, 0.6, 'chapa', { collide: false });
@@ -103,6 +105,7 @@ const C4 = {
     { obj: 'Salgan por la puerta del vestuario y huyan a la calle', pin: [0, 42] },
   ],
   onStart(D) {
+    D.flag('rejaAbierta', true); D.door('rejaCancha', true, null, { fast: true });
     D.after(2, () => D.say('benja', 'el estadio de Lafe, genio. ¿Qué hacemos acá?'));
     D.after(4, () => D.say('maxi', 'ODIO EL FÚTBOL DE NOCHE'));
     D.every(4, () => D.sfx('drip', { x: -13.4, z: 29, n: 4 }));
@@ -111,7 +114,8 @@ const C4 = {
   },
   onStep(D, s) {
     if (s === 1) { D.ev({ k: 'towers', on: true }); D.say('tahiel', '¿quién prendió las torres?'); }
-    if (s === 2) { D.flag('oscuro', false); D.ev({ k: 'towers', on: false }); D.toast('Algo sale corriendo desde el arco.'); D.after(1.5, () => D.chase(29, 0)); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
+    if (s === 2) { D.door('rejaCancha', 0, null, { fast: true }); D.flag('rejaAbierta', false); D.sfx('static', { v: 0.4 }); D.toast('La reja de la cancha se cerró sola. Queda el túnel.');
+      D.flag('oscuro', false); D.ev({ k: 'towers', on: false }); D.toast('Algo sale corriendo desde el arco.'); D.after(1.5, () => D.chase(29, 0)); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
     if (s === 3) { D.flag('vestuario', true); D.door('pVestuario', true); }
   },
   onRecuerdo(D) { D.after(1, () => D.say('benja', 'mi reloj, genio. Lo perdí hace meses')); if (D.ws.step === 1) D.setStep(2); },

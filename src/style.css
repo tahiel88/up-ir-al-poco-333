@@ -19,16 +19,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#h-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; max-width: 60vw; }
+#h-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: calc(max(12px, env(safe-area-inset-left)) + 186px); right: calc(max(12px, env(safe-area-inset-right)) + 124px); text-align: center; }
 #h-clock { font-family: var(--type); font-size: 34px; color: #e33; text-shadow: 0 0 12px #600; letter-spacing: .1em; }
-#h-obj { font-family: var(--type); font-size: 13px; color: #cfd; background: rgba(0,0,0,.45); padding: 3px 10px; border-radius: 4px; margin-top: 2px; }
+#h-obj { display: inline-block; max-width: 100%; box-sizing: border-box; font-family: var(--type); font-size: 13px; line-height: 1.3; color: #cfd; background: rgba(0,0,0,.6); padding: 3px 10px; border-radius: 4px; margin-top: 2px; overflow-wrap: anywhere; }
+#h-obj:empty { display: none; }
 #h-stats { position: absolute; top: 12px; left: max(12px, env(safe-area-inset-left)); width: 170px; font-size: 11px; }
 .h-row { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; font-size: 13px; }
 .h-row.small { font-size: 10px; color: var(--dim); margin-top: 3px; }
-.bar { position: relative; height: 10px; background: rgba(255,255,255,.08); margin: 3px 0; border-radius: 2px; overflow: hidden; }
-.bar i { position: absolute; inset: 0 auto 0 0; background: #8a3ab0; transition: width .2s; }
+.bar { position: relative; height: 7px; background: rgba(255,255,255,.12); margin: 15px 0 3px; border-radius: 2px; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: #8a3ab0; transition: width .2s; border-radius: 2px; }
 .bar.bat i { background: #d8b84a; } .bar.sta i { background: #5aa; }
-.bar b { position: relative; font-size: 8px; letter-spacing: .15em; padding-left: 4px; color: #fff; mix-blend-mode: difference; }
+.bar b { position: absolute; left: 0; bottom: 9px; font-size: 10px; line-height: 1; letter-spacing: .12em; color: #eee; text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; }
 #minimap { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right)); border-radius: 50%; border: 1px solid #333; opacity: .85; width: 110px; height: 110px; }
 #b-pause { position: absolute; top: 128px; right: max(16px, env(safe-area-inset-right)); pointer-events: auto; }
 .iconbtn { background: rgba(0,0,0,.5); color: #ccc; border: 1px solid #333; border-radius: 8px; font-size: 18px; padding: 4px 10px; }
@@ -207,3 +208,19 @@ input, select { background: #111; color: #eee; border: 1px solid #333; padding: 
 #ending.dawn { background: linear-gradient(#25324a 0%, #6a5a7a 45%, #e09a6a 85%, #f3c58a 100%); }
 #ending h3 { color: #ddd; letter-spacing: 3px; margin: 2px 0 6px; font-size: 15px; }
 .e-gray { color: #777 !important; filter: grayscale(1); font-style: italic; }
+
+/* ventanas angostas: el objetivo baja debajo del reloj y se achica, sin pisar barras ni minimapa */
+@media (max-width: 640px) {
+  #h-top { left: calc(max(8px, env(safe-area-inset-left)) + 150px); right: calc(max(8px, env(safe-area-inset-right)) + 92px); }
+  #h-stats { width: 140px; }
+  #minimap { width: 84px; height: 84px; }
+  #b-pause { top: 102px; }
+  #h-clock { font-size: 24px; }
+  #h-obj { font-size: 11px; }
+  #toast { top: 40%; max-width: 64vw; font-size: 13px; }
+  #peek { top: 150px; right: 8px; max-width: 46vw; }
+}
+@media (max-height: 500px) {
+  #h-top { left: calc(max(8px, env(safe-area-inset-left)) + 152px); right: calc(max(8px, env(safe-area-inset-right)) + 100px); }
+  .bar { margin-top: 13px; }
+}

@@ -20,6 +20,15 @@ import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle, colFlags } from
 const COOLDOWN = { tahiel: 22, maxi: 26, benja: 30, fran: 20 };
 const $ = s => document.querySelector(s);
 
+function segBox(x0, z0, x1, z1, c) { // segmento contra rectángulo (método de las placas)
+  let t0 = 0, t1 = 1; const dx = x1 - x0, dz = z1 - z0;
+  for (const [p, d, lo, hi] of [[x0, dx, c.x0, c.x1], [z0, dz, c.z0, c.z1]]) {
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    let a = (lo - p) / d, b = (hi - p) / d; if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return false;
+  }
+  return true;
+}
 export class Game {
   constructor(o) {
     this.net = o.net; this.isHost = o.isHost; this.offline = !!o.offline; this.myChar = o.myChar; this.opts = o.options;
@@ -76,6 +85,7 @@ export class Game {
     // post-proceso: grano, viñeta, aberración cromática, flash rojo
     if (q !== 'baja') {
       this.rt = new THREE.WebGLRenderTarget(4, 4); // 8 bits: el blending funciona en todos los celulares
+      this.rt.texture.colorSpace = THREE.SRGBColorSpace; // guardado en sRGB: más precisión en los oscuros (sin bandas)
       this.post = new THREE.ShaderMaterial({
         uniforms: { tDiffuse: { value: this.rt.texture }, camv: { value: 0 }, time: { value: 0 }, ca: { value: 0 }, grain: { value: 0.06 }, vig: { value: 0.3 }, red: { value: 0 }, stat: { value: 0 } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
@@ -89,6 +99,8 @@ export class Game {
             #include <colorspace_fragment>
             float n=rnd(floor(uv*vec2(640.,360.))+fract(time)*91.);
             gl_FragColor.rgb+=(n-.5)*grain*.06; gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(n*.5),stat); gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.55,0.,0.),red);
+            // dithering triangular por píxel: rompe las bandas de los degradés oscuros
+            vec2 q=gl_FragCoord.xy+fract(time*7.)*vec2(37.,17.); gl_FragColor.rgb+=(rnd(q)+rnd(q+.71)-1.)/255.;
           }`,
         depthTest: false, depthWrite: false,
       });
@@ -167,6 +179,7 @@ export class Game {
     if (this.world) this.world.dispose();
     const ch = CHAPTERS[n - 1]; this.chapter = ch;
     const W = new World(this.scene); this.world = W; const cfg = ch.build(W); this.chapterCfg = cfg;
+    W.root.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial) m.dithering = true; }); // sin bandas en las zonas oscuras
     // punto de reaparición: un "celular" gigante con luz verde
     const rp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.08), new THREE.MeshBasicMaterial({ map: textTex(['RESCATE', '💬'], { bg: '#0b2a14', fg: '#7f7', size: 26, w: 128, h: 256 }) }));
     rp.position.set(cfg.respawn[0], 1, cfg.respawn[1]); W.root.add(rp); W.anim.push(t => { rp.rotation.y = t * 0.8; });
@@ -297,7 +310,18 @@ export class Game {
         if (n >= CHAPTERS.length) return;
         G.emitEv({ k: 'chap', n: n + 1 });
       },
-      restart() { G.emitEv({ k: 'toast', text: 'Los atraparon a todos. El grupo escribe: "hola" 👋' }); D.after(2.5, () => G.emitEv({ k: 'chap', n: G.chapter.n })); },
+      // punto de control: si atrapan a todos, vuelven acá con lo que ya hicieron
+      checkpoint(x, z, name) { G.ws.cp = { x, z, name }; G.wsDirty = true; G.emitEv({ k: 'toast', text: `Punto de control: ${name}` }); },
+      restart() {
+        const cp = G.ws.cp;
+        if (!cp) { G.emitEv({ k: 'toast', text: 'Los atraparon a todos. El grupo escribe: "hola" 👋' }); D.after(2.5, () => G.emitEv({ k: 'chap', n: G.chapter.n })); return; }
+        G.emitEv({ k: 'toast', text: `Los atraparon a todos. Vuelven a: ${cp.name}` });
+        const st = G.brain.state; G.brain.deactivate();
+        D.after(2.2, () => {
+          G.emitEv({ k: 'cpRespawn', x: cp.x, z: cp.z });
+          if (st !== 'off') D.after(10, () => { const n = G.chapterCfg.nodes, f = n.slice().sort((a, b) => dist2(b[0], b[1], cp.x, cp.z) - dist2(a[0], a[1], cp.x, cp.z))[0]; D.enemyOn(f[0], f[1], 'patrol'); });
+        });
+      },
     };
     return D;
   }
@@ -332,6 +356,7 @@ export class Game {
         else { this.D.toast('Está trabada desde adentro.', by); this.emitEv({ k: 'doorShake', id }); }
         return;
       }
+      if (this.ws.doors[id] && Math.abs(+this.ws.doors[id]) < 0.5) { this.D.door(id, true, by); return; } // entreabierta: E la termina de abrir
       if (this.ws.doors[id]) { this.D.door(id, 0); if (inside) { this.ws.flags[tk] = true; this.D.toast('Cerraste y pusiste la traba. Desde afuera no se puede abrir.', by); } }
       else this.D.door(id, true, by);
       return;
@@ -414,10 +439,19 @@ export class Game {
         if (this.isHost && p.ctrl === 'ai') { p.x = this.chapterCfg.respawn[0] + 1; p.z = this.chapterCfg.respawn[1] + 1; }
         break;
       }
+      case 'cpRespawn': {
+        CHAR_ORDER.forEach((id, i) => {
+          const p = this.players[id], ox = e.x + (i % 2 ? 0.6 : -0.6) * (i > 1 ? 1 : 0.5), oz = e.z + (i > 1 ? 0.6 : -0.6) * 0.5;
+          p.ghost = false; setGhost(this.models[id], false);
+          if (id === this.myChar) { if (me.hidden) this.unhide(); me.x = ox; me.z = oz; this.local.sanity = Math.max(this.local.sanity, 60); this.local.zeroT = 0; }
+          else if (this.isHost && p.ctrl === 'ai') { p.x = p.tx = ox; p.z = p.tz = oz; }
+        });
+        this.caughtAt = {}; Audio.pickup(); break;
+      }
       case 'revive': {
         for (const id of e.ids) {
           const p = this.players[id]; p.ghost = false; setGhost(this.models[id], false);
-          if (id === this.myChar) { const at = e.at?.[id]; if (at) { me.x = at[0]; me.z = at[1]; } this.local.sanity = Math.max(this.local.sanity, 50); this.hud.toast(e.by === 'fran' && at ? 'Fran te rebobinó. Se editó este mensaje.' : '¡Te rescataron! Volviste.'); }
+          if (id === this.myChar) { const at = e.at?.[id]; if (at) { me.x = at[0]; me.z = at[1]; } this.local.sanity = Math.max(this.local.sanity, 60); this.hud.toast(e.by === 'fran' && at ? 'Fran te rebobinó. Se editó este mensaje.' : '¡Te rescataron! Volviste.'); }
           else if (this.isHost && p.ctrl === 'ai' && e.at?.[id]) { p.x = e.at[id][0]; p.z = e.at[id][1]; }
         }
         Audio.pickup(); break;
@@ -434,7 +468,7 @@ export class Game {
       case 'decoy': this.spawnDecoy(e.x, e.z); break;
       case 'pin': this.pinShared = 40; if (this.myChar !== 'benja') this.hud.toast('Benja compartió la ubicación del objetivo (mini-mapa).'); break;
       case 'rewind': if (e.by !== this.myChar) Audio.staticBurst(0.3, 0.15); break;
-      case 'lever': { const it = W.inter.find(i => i.id === e.id); if (it?.lever) { it.lever.rotation.x = -1; setTimeout(() => it.lever.rotation.x = 0, 10000); } Audio.click(); break; }
+      case 'lever': { const it = W.inter.find(i => i.id === e.id); if (it?.lever) { it.lever.rotation.x = -1; setTimeout(() => { if (!this.ws?.flags?.trabas) it.lever.rotation.x = 0; }, 10000); } Audio.click(); break; }
       case 'bus': this.fx.push(busFx(W)); break;
       case 'train': this.fx.push(trainFx(W, e.mode, this)); break;
       case 'speakers': ['tahiel', 'maxi', 'benja', 'fran'].forEach((c, i) => setTimeout(() => { Audio.babble(8, 150 - i * 10, 0.22, 3 + i * 4, 3, true); this.hud.subtitle('🔊 Parlantes', CHARACTERS[c].phrases[0], CHARACTERS[c].color); }, i * 900)); break;
@@ -582,7 +616,7 @@ export class Game {
         this.D.msg({ as: 'grupo', text: '3:40', time: '3:40', distorted: true }); this.dread = 5 * 7; this.D.sfx('static', { v: 0.6 });
       }
     }
-    this.hostDoors(dt);
+    this.hostDoors(dt); this.hostGhosts();
     // pines falsos del Quinto en el mapa
     if (this.brain.state !== 'off' && this.time > (this.fakePinT ?? 25)) {
       this.fakePinT = this.time + 50 + Math.random() * 40; const n = this.chapterCfg.nodes[(Math.random() * this.chapterCfg.nodes.length) | 0];
@@ -599,6 +633,13 @@ export class Game {
     }
   }
   // Puertas del anfitrión: el Quinto las abre cuando persigue, y a veces se entreabren o dan portazos solas.
+  // nadie queda trabado como fantasma: si en 40 s nadie lo rescató, vuelve solo al punto de rescate
+  hostGhosts() {
+    for (const c of CHAR_ORDER) {
+      const p = this.players[c], ca = this.caughtAt[c];
+      if (p.ghost && ca && this.time - ca.t > 40 && !CHAR_ORDER.every(k => this.players[k].ghost)) { ca.t = this.time; this.emitEv({ k: 'revive', ids: [c], by: c }); this.emitEv({ k: 'toast', text: `${CHARACTERS[c].name} volvió solo del grupo.` }); }
+    }
+  }
   hostDoors(dt) {
     if ((this.doorT = (this.doorT || 0) - dt) > 0) return; this.doorT = 0.3;
     const W = this.world, b = this.brain, ws = this.ws, D = this.D;
@@ -627,6 +668,7 @@ export class Game {
       if (p) { const cand = Object.values(W.doors).filter(d => !ws.doors[d.id] && d.T.move === 'hinge' && !ws.flags['traba_' + d.id] && !(W.inter.find(i => i.id === d.id)?.locked) && dist2(p.x, p.z, d.x, d.z) > 3 && dist2(p.x, p.z, d.x, d.z) < 12); const d = cand[(Math.random() * cand.length) | 0]; if (d) D.ajar(d.id, c); }
     }
   }
+  inVideoCall() { this.vcallEl = this.vcallEl || $('#vcall'); return this.vcallEl.classList.contains('on'); }
   objectivePin() { const st = this.chapter.steps[this.ws?.step || 0]; return this.chapter.pinFor && this.ws ? this.chapter.pinFor(this.ws) : st?.pin; }
   // Llamada: atender = pista o susto (gasta batería); no atender = suena y vibra, y eso atrae al Quinto.
   incomingCall(e) {
@@ -791,14 +833,29 @@ export class Game {
   }
   litAt(x, z) { for (const l of this.world.lamps) if (l.on && dist2(l.x, l.z, x, z) < l.range * 0.55) return true; return false; }
   nearTeammates(p, r) { return CHAR_ORDER.filter(c => this.players[c] !== p && !this.players[c].ghost && dist2(this.players[c].x, this.players[c].z, p.x, p.z) < r).length; }
+  // ¿hay una pared o puerta cerrada entre (x, z) y el objeto? (muebles bajos no tapan)
+  canSee(x, z, it) {
+    const W = this.world, ex = it.x, ez = it.z, L = Math.hypot(ex - x, ez - z); if (L < 0.35) return true;
+    const k = Math.max(0, (L - 0.3) / L), tx = x + (ex - x) * k, tz = z + (ez - z) * k; // el último tramo es el mueble donde está apoyado
+    for (const c of W.colliders) {
+      if (c.off || c.low || c.cam || (c.door && c.door === it.id)) continue;
+      if (segBox(x, z, tx, tz, c)) return false;
+    }
+    return true;
+  }
   updateInteract() {
     const me = this.me; let best = null, bs = 1e9; const W = this.world; const ws = this.ws || { taken: {}, flags: {} };
     const fx = -Math.sin(me.ry), fz = -Math.cos(me.ry);
+    // elige lo que estás MIRANDO (con la inclinación de la cámara) y nunca a través de paredes o puertas cerradas
+    const pc = Math.cos(this.local.pitch), py = Math.sin(this.local.pitch);
     if (!me.hidden && !me.ghost) for (const it of W.inter) {
       if (ws.taken[it.id] || (it.cond && it.cond(ws) === false)) continue;
       const dx = it.x - me.x, dz = it.z - me.z, d = Math.hypot(dx, dz); if (d > it.r) continue;
-      const dot = (dx * fx + dz * fz) / (d || 1); if (dot < 0.35 && d > 0.9) continue;
-      const s = d + (1 - dot) * 2; if (s < bs) { bs = s; best = it; }
+      const dy = (it.y ?? 1) - 1.55, d3 = Math.hypot(d, dy) || 1;
+      const dot = (dx * fx * pc + dz * fz * pc + dy * py) / d3;
+      if (dot < (d < 0.8 ? 0.2 : 0.72)) continue;
+      if (!this.canSee(me.x, me.z, it)) continue;
+      const s = (1 - dot) * 6 + d * 0.15; if (s < bs) { bs = s; best = it; }
     }
     this.focus = best;
     let label = null;
@@ -807,7 +864,8 @@ export class Game {
       label = best.label;
       if (best.kind === 'door') {
         const d = W.doors[best.id], inside = d?.T.traba && sideAway(d, me.x, me.z) === -(best.inside || 1);
-        if (ws.doors[best.id]) label = inside ? 'Cerrar y trabar' : 'Cerrar';
+        if (ws.doors[best.id] && Math.abs(+ws.doors[best.id]) < 0.5) label = 'Abrir';
+        else if (ws.doors[best.id]) label = inside ? 'Cerrar y trabar' : 'Cerrar';
         else if (ws.flags['traba_' + best.id]) label = inside ? 'Destrabar y abrir' : 'Está trabada';
       }
     }
