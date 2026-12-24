@@ -23,7 +23,8 @@ export const PhoneUI = {
     this.el.querySelector('.p-head').addEventListener('click', () => this.showMembers());
     this.badge = document.getElementById('phone-badge');
     this.recEl = this.el.querySelector('.p-rec');
-    this.el.querySelectorAll('.p-tabs button').forEach(b => b.addEventListener('click', () => this.tab(b.dataset.tab)));
+    this.el.querySelectorAll('.p-tabs button').forEach(b => b.addEventListener('click', () => b.dataset.tab ? this.tab(b.dataset.tab) : this.cb.onApp?.(b.dataset.app)));
+    this.list.addEventListener('click', e => { const b = e.target.closest('[data-opt]'); if (b && !b.disabled) this.cb.onChoice?.(b.parentNode.dataset.choice, b.dataset.opt); });
     this.recEl.addEventListener('click', e => { const b = e.target.closest('[data-mem]'); if (b) this.cb.onMemory?.(b.dataset.mem); });
     this.setRecuerdos({});
   },
@@ -35,7 +36,8 @@ export const PhoneUI = {
   // pestañas del celu: chat / recuerdos
   tab(name) {
     this.cur = name; this.el.dataset.tab = name;
-    this.el.querySelectorAll('.p-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    this.el.querySelectorAll('.p-tabs button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    this.cb.onTab?.(name);
   },
   setRecuerdos(rec) {
     const k = JSON.stringify(rec || {}); if (k === this.recKey) return; this.recKey = k;
@@ -74,9 +76,7 @@ export const PhoneUI = {
     this.list.appendChild(div); this.list.scrollTop = 1e9;
     if (m.id) this.msgs.set(m.id, div);
     if (m.audio && m.memory) div.querySelector('.p-audio').addEventListener('click', () => this.cb.onMemory?.(m.memory));
-    else if (m.audio) div.querySelector('.p-audio').addEventListener('click', () => {
-      Audio.staticBurst(0.8, 0.25); if (m.whisper !== false) Audio.whisper(2.5, 0.3); else Audio.babble(14, m.pitch || 150, 0.2);
-    });
+    else if (m.audio) div.querySelector('.p-audio').addEventListener('click', () => this.cb.onAudio?.(m));
     if (m.photo) div.querySelector('.p-photo').addEventListener('click', () => this.cb.onPhoto?.(m));
     if (m.edits && m.edits.length) this.runEdits(div, m.edits);
     this.after(m);
@@ -98,15 +98,26 @@ export const PhoneUI = {
   },
   editMessage(id, text) { const d = this.msgs.get(id); if (!d) return; d.querySelector('.p-text').textContent = text; d.querySelector('.p-edit').textContent = 'Se editó este mensaje · '; },
 
-  // Videollamada entrante.
-  incomingCall(name, onAnswer) {
+  // Respuestas para elegir en el chat (cambian la historia).
+  choice(e) {
+    const div = document.createElement('div'); div.className = 'p-choice'; div.dataset.choice = e.id;
+    div.innerHTML = `<div class="c-q">${esc(e.prompt)}</div>` + e.options.map(o => `<button data-opt="${esc(o.id)}">${esc(o.text)}</button>`).join('');
+    this.list.appendChild(div); this.list.scrollTop = 1e9; this.after({ distorted: false });
+  },
+  choiceDone(id, opt, who) {
+    this.list.querySelectorAll(`.p-choice[data-choice="${id}"]`).forEach(d => { d.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.toggle('picked', b.dataset.opt === opt); }); const s = document.createElement('small'); s.textContent = `eligió ${who}`; d.appendChild(s); });
+  },
+  // Llamada entrante: si no atendés, sigue sonando y vibrando (onRing en cada timbre).
+  incomingCall(name, onAnswer, o = {}) {
     const c = document.getElementById('call'); c.querySelector('.c-name').textContent = name; c.classList.add('open');
-    Audio.ringtone(4); Audio.vibrate();
-    const done = (ans) => { c.classList.remove('open'); c.querySelector('.c-yes').onclick = c.querySelector('.c-no').onclick = null; clearTimeout(to); onAnswer(ans); };
+    c.querySelector('.c-sub').textContent = o.video === false ? 'Llamada entrante…' : 'Videollamada entrante…';
+    let rings = 0; const ring = () => { Audio.ringtone(1); Audio.vibrate(); o.onRing?.(rings++); };
+    ring(); const iv = setInterval(ring, 1500);
+    const done = (ans) => { c.classList.remove('open'); clearInterval(iv); c.querySelector('.c-yes').onclick = c.querySelector('.c-no').onclick = null; clearTimeout(to); onAnswer(ans); };
     c.querySelector('.c-yes').onclick = () => done(true); c.querySelector('.c-no').onclick = () => done(false);
     // táctil
     c.querySelector('.c-yes').ontouchend = e => { e.preventDefault(); done(true); }; c.querySelector('.c-no').ontouchend = e => { e.preventDefault(); done(false); };
-    const to = setTimeout(() => done(true), 9000); // si no atendés… atiende solo
+    const to = setTimeout(() => done(null), (o.ringFor || 12) * 1000); // nadie atendió: llamada perdida
   },
   // Pedir que escriban el nombre del Quinto.
   askName(cb) { this.nameCb = cb; this.tab('chat'); this.toggle(true); this.input.placeholder = 'Escribí su nombre…'; this.add({ sys: true, text: '¿Quién es el quinto integrante? Escribí su nombre para sacarlo del grupo.' }); setTimeout(() => this.input.focus(), 100); },

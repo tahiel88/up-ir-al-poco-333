@@ -24,6 +24,7 @@ export const Input = {
         if (e.code === 'KeyE') pressed.add('act');
         if (e.code === 'KeyQ') pressed.add('abil');
         if (e.code === 'KeyG') pressed.add('give');
+        if (e.code === 'KeyC') pressed.add('cam');
         if (e.code === 'Escape') pressed.add('esc');
       }
       keys.add(e.code);
@@ -81,7 +82,7 @@ export const Input = {
       b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); if (act === 'talk') talkHeld = true; else pressed.add(act); b.classList.add('down'); }, { passive: false });
       b.addEventListener('touchend', e => { e.preventDefault(); if (act === 'talk') talkHeld = false; b.classList.remove('down'); }, { passive: false });
     };
-    bind('b-flash', 'flash'); bind('b-act', 'act'); bind('b-abil', 'abil'); bind('b-phone', 'phone'); bind('b-talk', 'talk'); bind('b-give', 'give');
+    bind('b-flash', 'flash'); bind('b-act', 'act'); bind('b-abil', 'abil'); bind('b-phone', 'phone'); bind('b-talk', 'talk'); bind('b-give', 'give'); bind('b-cam', 'cam');
   },
   setGyro(on) {
     gyroOn = on; lastGyro = null;

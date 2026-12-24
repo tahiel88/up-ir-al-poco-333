@@ -64,6 +64,8 @@ const C5 = {
     W.lamp(10, -34, { h: 4, color: 0xff3020, range: 6, power: 0.5, flicker: true });
     W.pila('pila1', -20, -6.2, 1.15); W.pila('pila2', 2, 15, 0.9); W.pila('pila3', 21, -20, 0.9);
     [[-24, 6], [-13, -7], [3, -40], [-2, 25], [20, 30], [22, -40]].forEach(([x, z], i) => W.note(29 + i, x, z));
+    W.enchufe('enchBol', -22.5, -6.2, 1.15, 'el enchufe de la boletería');
+    W.powerbank('pbAnden', -2.6, 13, 0.52, 35, 'Agarrar power bank del banco');
     W.hideSpot('boleteria', -20, -5.6, 'Esconderte atrás de la boletería', [-20, 0.6, -6.8]);
     W.hideSpot('banco2', 22.2, 4.4, 'Agacharte detrás del banco', [22.8, 0.5, 6]);
     W.colliders.push({ x0: -60, x1: -56, z0: -70, z1: 70 }, { x0: 24, x1: 30, z0: -70, z1: 70 }, { x0: -60, x1: 30, z0: -74, z1: -70 }, { x0: -60, x1: 30, z0: 70, z1: 74 });

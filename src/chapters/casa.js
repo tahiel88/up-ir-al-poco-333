@@ -67,7 +67,16 @@ const C1 = {
     W.add({ id: 'llaves', kind: 'item', x: 10.2, z: 0.8, y: 0.95, r: 1.4, label: 'Agarrar llaves del patio', mesh: keys, cond: ws => ws.step >= 1 });
     W.hideSpot('cama', 8.8, 10.5, 'Meterte debajo de la cama', [8.8, 0.25, 10.5]);
     W.hideSpot('placard', 4.5, 11.0, 'Esconderte en el placard', [4.5, 1.5, 11.3]);
-    W.pila('pila1', 0.5, 6.3, 0.5); W.pila('pila2', 15.3, 11.4, 1.0);
+    // cargas: cargador en la mesa de luz, zapatilla abajo del escritorio, power bank en el cajón, cargador enchufado en el living, pilas del control
+    W.enchufe('cargMesa', 9.95, 9.25, 0.62, 'el cargador de la mesa de luz');
+    W.box(6.3, 0.4, 11.5, 1.3, 0.8, 0.6, 'madera', { low: true }); // escritorio
+    W.enchufe('zapatilla', 6.3, 11.05, 0.12, 'la zapatilla abajo del escritorio', 5);
+    W.powerbank('pbCocina', 13.6, 0.55, 0.92, 45, 'Abrir el cajón de los cubiertos (power bank)');
+    W.enchufe('cargLiving', 0.25, 6.1, 0.35, 'el cargador enchufado del living');
+    W.pila('pila1', 4, 3, 0.55, 'Sacarle las pilas al control remoto');
+    // sólo por la cámara: la pared del living y las pisadas desde la puerta
+    W.camText(0.12, 1.6, 3.6, Math.PI / 2, 3, 1.1, 'ya somos 5');
+    W.footprints(4, 0.4, 7, 8.4, 16); W.pila('pila2', 15.3, 11.4, 1.0);
     // luces
     W.lamp(4, 3.5, { indoor: true, h: 2.75, color: 0xffd9a0, flicker: true, range: 7 });
     W.lamp(12, 3.5, { indoor: true, h: 2.75, color: 0xffd9a0, broken: true });
@@ -108,10 +117,16 @@ const C1 = {
       D.after(3, () => D.msg({ as: 'fran', fake: true, text: 'abran, estoy afuera' }));
       D.after(6, () => D.say('fran', '¿realmente? si estoy acá adentro'));
       D.after(8, () => D.say('tahiel', 'JAJSJSJS no, en serio, ¿qué fue eso?'));
+      D.after(9, () => D.choice('c1_puerta', '"Fran" dice que está afuera. ¿Qué contestás?', [{ id: 'nadie', text: 'no abran a nadie' }, { id: 'fran', text: 'fran si estás acá adentro' }, { id: 'quien', text: '¿quién sos?' }]));
+      D.after(24, () => D.players.benja.ctrl !== 'human' && D.msg({ as: 'benja', text: 'audio', audio: '0:09', clue: 'las llaves del patio las vi en la cocina, al lado de la mesada. Y no abran la puerta, jijo', real: true }));
       D.after(13, () => D.msg({ as: 'fran', fake: true, text: 'chicos no estoy enojado', edits: ['chicos no estoy', 'chicos estoy', 'chicos estoy afuera de tu casa'] }));
       D.after(20, () => D.say('fran', 'literal yo no edité nada'));
     }
-    if (s === 2) D.after(2, () => D.say('tahiel', 'las llaves del patio las dejé en la cocina, creo'));
+    if (s === 2) {
+      D.after(2, () => D.say('tahiel', 'las llaves del patio las dejé en la cocina, creo'));
+      D.after(6, () => D.msg({ as: 'maxi', fake: true, text: 'audio', audio: '0:07', trap: true }));
+      D.after(14, () => { const h = D.randomHuman(); if (h) D.call(h, { from: 'fran', clue: 'Fran, en la videollamada, susurra: "en la pared del living hay algo escrito. Miralo con la cámara del celu."' }); });
+    }
     if (s === 3) {
       D.sfx('static', { v: 0.6 }); D.door('puerta', true); D.sfx('door', { x: 4, z: 0 });
       D.msg({ as: 'grupo', text: 'ya entré', time: '3:33', distorted: true });
@@ -129,6 +144,12 @@ const C1 = {
     return false;
   },
   onZone(D, id, by) { if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },
+  onChoice(D, id, opt) {
+    if (id !== 'c1_puerta') return;
+    if (opt === 'quien') D.after(2, () => D.msg({ as: 'grupo', text: 'el quinto', time: '3:33', distorted: true }));
+    if (opt === 'fran') D.after(2, () => D.msg({ as: 'fran', fake: true, text: 'si, estoy adentro. al lado tuyo' }));
+    if (opt === 'nadie') D.after(2, () => D.say('maxi', 'ESO, NO ABRAN A NADIE'));
+  },
   onRecuerdo(D) { D.after(1, () => D.say('tahiel', '¿mi gorra? JAJSJSJS ¿por qué brilla?')); },
 };
 export default C1;

@@ -72,6 +72,8 @@ const C6 = {
     W.lamp(0, 76, { h: 5, flicker: true }); W.lamp(19, -23, { indoor: true, h: 2.9, color: 0xffd9a0, range: 5, power: 0.5, flicker: true });
     W.pila('pila1', 21, -21, 0.95); W.pila('pila2', -20, -45, 0.4); W.pila('pila3', 1.5, 30, 0.3);
     [[-44, 50], [30, 20], [-24, -44], [7.5, -28], [19, -25]].forEach(([x, z], i) => W.note(35 + i, x, z));
+    W.powerbank('pbTorre', 21.4, -24.2, 0.95, 40, 'Agarrar power bank de la torre');
+    W.enchufe('enchAntena', 0, -69.4, 0.7, 'el gabinete de la radio', 3);
     W.hideSpot('avioneta', 4, -26.3, 'Esconderte abajo del ala', [4, 0.4, -28.2]);
     W.hideSpot('hangar', -22, -44.8, 'Esconderte bajo la chapa del hangar', [-22, 0.5, -47]);
     W.colliders.push({ x0: -94, x1: -90, z0: -100, z1: 100 }, { x0: 90, x1: 94, z0: -100, z1: 100 }, { x0: -94, x1: 94, z0: -104, z1: -100 }, { x0: -94, x1: 94, z0: 92, z1: 96 });

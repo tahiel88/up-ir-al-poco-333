@@ -187,13 +187,43 @@ export class World {
   }
   setDoor(id, open) { const d = this.doors[id]; if (!d) return; d.open = open; d.col.off = open; d.target = open ? -Math.PI / 2 * 0.92 : 0; }
 
+  // ---------- cosas del celu ----------
+  // capa 1 = sólo se ve por la cámara del celu · capa 2 = sólo a simple vista
+  hidden(mesh, layer = 1) { mesh.traverse(o => o.layers.set(layer)); this.root.add(mesh); return mesh; }
+  camText(x, y, z, ry, w, h, lines, o = {}) { const m = this.sign(x, y, z, ry, w, h, lines, { bg: null, fg: '#b0101a', size: 60, bold: true, font: 'Impact, sans-serif', ...o }); m.layers.set(1); m.material.fog = false; return m; }
+  footprints(x0, z0, x1, z1, n = 12) {
+    const geo = new THREE.PlaneGeometry(0.12, 0.28), mat = new THREE.MeshBasicMaterial({ color: 0x3a0606, transparent: true, opacity: 0.85, depthWrite: false });
+    const ang = Math.atan2(x1 - x0, z1 - z0);
+    for (let i = 0; i < n; i++) { const t = i / (n - 1), s = i % 2 ? 0.12 : -0.12; const m = new THREE.Mesh(geo, mat); m.rotation.set(-Math.PI / 2, 0, -ang); m.position.set(x0 + (x1 - x0) * t + Math.cos(ang) * s, 0.03, z0 + (z1 - z0) * t - Math.sin(ang) * s); this.hidden(m); }
+  }
+  // puerta falsa: a simple vista es una puerta; por la cámara es pared (no se abre)
+  fakeDoor(id, x, z, w, axis = 'x', o = {}) {
+    const bw = axis === 'x' ? w : 0.1, bd = axis === 'x' ? 0.1 : w;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(bw, 2.15, bd), this.M[o.mat || 'madera']); door.position.set(x, 1.075, z); this.hidden(door, 2);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 2.15, bd), this.M[o.wall || 'ladrillo']); wall.position.set(x, 1.075, z); this.hidden(wall, 1);
+    this.colliders.push({ x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2 });
+    this.add({ id, kind: 'fakedoor', x, z, r: 1.6, label: o.label || 'Abrir puerta' });
+  }
+  // paso que sólo se puede cruzar mirando por la cámara (a simple vista está tapado)
+  camPassage(x0, z0, x1, z1, mesh) { this.colliders.push({ x0, x1, z0, z1, cam: true }); if (mesh) this.hidden(mesh, 2); }
+  // cargadores
+  enchufe(id, x, z, y = 0.4, where = 'el enchufe', rate = 4) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.03), new THREE.MeshBasicMaterial({ color: 0xe8e4d8 })); m.position.set(x, y, z); this.root.add(m);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshBasicMaterial({ color: 0x40ff60, fog: false })); led.position.set(x, y + 0.07, z); this.root.add(led);
+    return this.add({ id, kind: 'enchufe', x, z, y, r: 1.4, label: `Cargar el celu (${where})`, where, rate });
+  }
+  powerbank(id, x, z, y = 0.9, v = 40, label = 'Agarrar power bank') {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 0.14), new THREE.MeshBasicMaterial({ color: 0x2a6ad8 })); m.position.set(x, y, z); this.root.add(m);
+    return this.add({ id, kind: 'powerbank', x, z, y, r: 1.3, label, v, mesh: m });
+  }
+
   // Interactivo genérico: {id, kind, x, z, y, r, label, mesh, cond(ws), text}
   add(it) { it.r = it.r || 1.6; it.y = it.y ?? 1; this.inter.push(it); return it; }
   zone(z) { this.zones.push(z); return z; }
   hideSpot(id, x, z, label, cam) { this.add({ id, kind: 'hide', x, z, r: 1.4, label: label || 'Esconderse', cam: cam || [x, 0.5, z] }); }
-  pila(id, x, z, y = 0.9) {
+  pila(id, x, z, y = 0.9, label = 'Agarrar pila') {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.18, 6), new THREE.MeshBasicMaterial({ color: 0x3aa84a })); m.position.set(x, y, z); this.root.add(m);
-    this.add({ id, kind: 'pila', x, z, y, r: 1.3, label: 'Agarrar pila', mesh: m });
+    this.add({ id, kind: 'pila', x, z, y, r: 1.3, label, mesh: m });
   }
   note(idx, x, z, y = 1) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.4), new THREE.MeshBasicMaterial({ map: textTex(['💬', '...'], { w: 64, h: 96, bg: '#d9e7d0', fg: '#163', size: 26 }), side: THREE.DoubleSide, fog: false }));

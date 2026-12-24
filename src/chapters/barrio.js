@@ -37,6 +37,8 @@ const C2 = {
     W.lamp(-21, -10.5, { indoor: true, h: 2.75, color: 0xdff2ff, range: 9, power: 1.2 });
     W.pila('pila1', -21, -11.5, 1.05); W.pila('pila2', -24.3, -11, 1.2); W.pila('pila3', -17.7, -13, 1.2);
     W.add({ id: 'tvKiosco', kind: 'look', x: -21, z: -12.5, r: 2, label: 'Mirar la tele del kiosco', text: 'Propaganda de Central Cee. Después una de Coldplay. Después la pantalla dice "hola".' });
+    W.enchufe('enchKiosco', -18, -11.6, 1.05, 'el enchufe del mostrador del kiosco');
+    W.powerbank('pbKiosco', -24.3, -12.8, 1.2, 40, 'Agarrar power bank de la góndola');
     W.hideSpot('kiosco', -21, -12.4, 'Esconderte atrás del mostrador', [-21, 0.6, -12.6]);
     // PARRILLA / bar con la tele del Mundial 2026
     shop(W, 11, -7, 8, 'PARRILLA EL TANO — CERRADO', { bg: '#3a1a0a', fg: '#fc9' });
@@ -135,7 +137,7 @@ const C2 = {
   },
   onStep(D, s) {
     if (s === 2) {
-      D.msg({ as: 'benja', fake: true, text: '📍 Ubicación: Plaza. vengan rápido' });
+      D.msg({ as: 'benja', fake: true, text: '📍 Ubicación: Plaza. vengan rápido' }); D.fakePin(-40, 40); D.fakePin(30, -40);
       D.after(2.5, () => D.say('benja', 'yo no mandé nada, forro. ¿Quién tiene mi celu?'));
       D.after(5, () => { D.ev({ k: 'bus' }); D.sfx('bus'); });
       D.after(8, () => D.enemyOn(-40, -2, 'patrol'));

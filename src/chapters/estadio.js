@@ -70,6 +70,8 @@ const C4 = {
     W.lamp(0, 30, { indoor: true, h: 3.4, color: 0xff9a3c, range: 8, power: 0.7 });
     W.pila('pila1', -12, 33, 0.9); W.pila('pila2', 38, -33, 1); W.pila('pila3', 12, 23, 0.5);
     [[-40, 30], [40, 30], [-20, -38], [20, -38], [-10, 30.5], [37, -29], [-44, -36]].forEach(([x, z], i) => W.note(22 + i, x, z));
+    W.enchufe('enchVest', -13.7, 25, 0.5, 'el enchufe del vestuario');
+    W.powerbank('pbCabina', 39.3, -30, 1.05, 40, 'Agarrar power bank de la cabina');
     W.hideSpot('banco', -3, 31, 'Esconderte abajo del banco del vestuario', [-3, 0.4, 31]);
     W.hideSpot('cabina', 39, -33, 'Esconderte abajo de la consola', [39, 0.5, -33]);
     W.hideSpot('suplentes', 12, 21, 'Esconderte en el banco de suplentes', [12, 0.6, 21]);

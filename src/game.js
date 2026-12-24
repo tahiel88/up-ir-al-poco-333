@@ -11,6 +11,7 @@ import { Audio } from './audio.js';
 import { PhoneUI } from './phone-ui.js';
 import { Voice } from './voice.js';
 import { Scare } from './screamer.js';
+import { Phone, clockText, CALL_COST } from './phone.js';
 import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES, RECUERDOS, RECUERDO_ORDER, STORY } from './data.js';
 import { writeSave, addToGallery, loadGallery } from './save.js';
 import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle } from './util.js';
@@ -27,13 +28,17 @@ export class Game {
     this.me = this.players[this.myChar]; this.local = new LocalPlayer(this.me);
     this.brain = new QuintoBrain(); this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
     this.D = this.makeDirector();
-    this.initRender(); this.initHUD(); this.bindNet();
+    this.initRender(); this.initHUD(); this.bindNet(); this.phone = new Phone(this);
     PhoneUI.init({
       onSend: t => this.isHost ? this.D.msg({ as: this.myChar, text: t, real: true, human: true }) : this.net.toHost({ t: 'chat', text: t }),
       onOpen: () => { Input.typing = true; document.exitPointerLock?.(); this.isHost ? this.chapter?.onPhone?.(this.D) : this.net.toHost({ t: 'phone' }); },
       onClose: () => { Input.typing = false; },
       onPhoto: m => Scare.play({ kind: 'foto' }, this),
       onMemory: id => this.playMemory(id),
+      onAudio: m => this.playAudioMsg(m),
+      onApp: a => { if (a === 'cam') this.phone.setCam(true); if (a === 'light') this.phone.toggleLight(); },
+      onTab: t => { if (t === 'map') this.phone.mapT = 0; },
+      onChoice: (id, opt) => this.isHost ? this.hostChoice(this.myChar, id, opt) : this.net.toHost({ t: 'choice', id, opt }),
     });
     PhoneUI.clear();
     PhoneUI.setMembers(CHAR_ORDER.map(c => ({ name: CHARACTERS[c].name, color: CHARACTERS[c].color })));
@@ -71,13 +76,14 @@ export class Game {
     if (q !== 'baja') {
       this.rt = new THREE.WebGLRenderTarget(4, 4); // 8 bits: el blending funciona en todos los celulares
       this.post = new THREE.ShaderMaterial({
-        uniforms: { tDiffuse: { value: this.rt.texture }, time: { value: 0 }, ca: { value: 0 }, grain: { value: 0.06 }, vig: { value: 0.3 }, red: { value: 0 }, stat: { value: 0 } },
+        uniforms: { tDiffuse: { value: this.rt.texture }, camv: { value: 0 }, time: { value: 0 }, ca: { value: 0 }, grain: { value: 0.06 }, vig: { value: 0.3 }, red: { value: 0 }, stat: { value: 0 } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float time,ca,grain,vig,red,stat; varying vec2 vUv;
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float time,ca,grain,vig,red,stat,camv; varying vec2 vUv;
           float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
           void main(){ vec2 uv=vUv; vec2 d=uv-.5; float a=ca*.014;
             vec3 c=vec3(texture2D(tDiffuse,uv+d*a).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-d*a).b);
             float v=smoothstep(.95,.25,length(d)*(1.+vig)); c*=mix(1.,v,.9);
+            c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.8,1.1,.85)*1.25,camv*.75);
             gl_FragColor=vec4(c,1.);
             #include <colorspace_fragment>
             float n=rnd(floor(uv*vec2(640.,360.))+fract(time)*91.);
@@ -111,12 +117,13 @@ export class Game {
     if (d.t === 'hello' || d.t === 'pick') return this.lobbyHook?.(d, from);
     if (!ch) return;
     const p = this.players[ch];
-    if (d.t === 'in') { p.tx = d.x; p.tz = d.z; p.tr = d.ry; p.flash = d.f; p.hidden = d.h; p.running = d.r; p.sanity = d.s; if (p.running) this.brain.hear(p.x, p.z, 1); }
+    if (d.t === 'in') { p.tx = d.x; p.tz = d.z; p.tr = d.ry; p.flash = d.f; p.hidden = d.h; p.running = d.r; p.sanity = d.s; p.bat = d.b; if (p.running) this.brain.hear(p.x, p.z, 1); }
     else if (d.t === 'act') this.hostAct(ch, d.id, d.extra || {});
     else if (d.t === 'abil') this.hostAbility(ch, d);
     else if (d.t === 'chat') this.D.msg({ as: ch, text: String(d.text).slice(0, 200), real: true, human: true });
     else if (d.t === 'noise') this.brain.hear(d.x, d.z, d.v || 1);
-    else if (d.t === 'give') this.emitEv({ k: 'give', to: d.to, from: ch });
+    else if (d.t === 'give') this.emitEv({ k: 'give', to: d.to, from: ch, bat: d.bat });
+    else if (d.t === 'choice') this.hostChoice(ch, String(d.id), String(d.opt));
     else if (d.t === 'phone') this.chapter?.onPhone?.(this.D);
     else if (d.t === 'name') this.chapter?.onName?.(this.D, String(d.text), ch);
   }
@@ -169,11 +176,12 @@ export class Game {
     Audio.startDrone(); if (cfg.rain) Audio.startRain(); else Audio.stopRain();
     CHAR_ORDER.forEach((id, i) => { const p = this.players[id]; const s = cfg.spawns[i]; p.x = p.tx = s[0]; p.z = p.tz = s[1]; p.ry = p.tr = s[2]; p.ghost = false; p.hidden = false; p.flash = false; setGhost(this.models[id], false); });
     this.local.pitch = 0; this.local.hist = []; this.local.hideSpot = null;
+    if (this.phone) { this.phone.stopCharge(); this.phone.setCamQuiet(); } this.dread = 0;
     this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
     if (this.isHost) {
       this.brain = new QuintoBrain(); this.brain.nodes = cfg.nodes; this.caughtAt = {};
       this.story = normStory(this.story, n);
-      this.ws = { ch: n, step: 0, flags: {}, taken: {}, doors: {}, levers: {}, need: null, story: this.story };
+      this.ws = { ch: n, step: 0, flags: {}, taken: {}, doors: {}, levers: {}, need: null, story: this.story, clock: 0, fakePins: [] };
       for (const it of W.inter) if (it.kind === 'recuerdo' && this.story.rec[it.id]) this.ws.taken[it.id] = true;
       this.saveRun();
       ch.onStart?.(this.D); this.wsDirty = true;
@@ -190,6 +198,7 @@ export class Game {
     for (const id in this.world.doors) this.world.setDoor(id, !!ws.doors[id]);
     for (const it of this.world.inter) if (it.mesh) it.mesh.visible = !ws.taken[it.id];
     if (this.chapter.onLights && ws.flags.luz !== undefined) this.chapter.onLights(this.world, !!ws.flags.luz);
+    if ((ws.clock || 0) !== (this.lastClock || 0)) { if ((ws.clock || 0) > (this.lastClock || 0)) { Audio.notif(true); this.hud.peek(`Son las ${clockText(ws.clock)}. Algo se acerca.`); } this.lastClock = ws.clock || 0; }
     if (ws.step !== this.lastStep) { if (this.lastStep >= 0) Audio.notif(); this.lastStep = ws.step; this.hud.objective(); }
   }
   // ------------------------------------------------------------------ director (sólo anfitrión)
@@ -213,16 +222,28 @@ export class Game {
       say(char, text, o = {}) { if (G.players[char].ctrl === 'human' && !o.force) return; G.emitEv({ k: 'say', char, text, x: o.x, z: o.z }); },
       sfx(name, a = {}, to) { G.emitEv({ k: 'sfx', name, ...a, to }); },
       scare(to, o = {}) { G.emitEv({ k: 'scr', ...o, to: to === 'all' ? undefined : to }); },
-      call(to) { G.emitEv({ k: 'call', to }); },
+      call(to, o = {}) { G.emitEv({ k: 'call', to, ...o }); },
+      // respuestas para elegir en el chat: options [{id, text}]; si nadie elige, va la primera
+      choice(id, prompt, options, o = {}) {
+        if (G.story.choices[id]) return; G.pendingChoice = G.pendingChoice || {}; G.pendingChoice[id] = options;
+        G.emitEv({ k: 'choice', id, prompt, options, to: o.to });
+        D.after(o.timeout || 30, () => { if (!G.story.choices[id]) G.hostChoice(o.to || D.randomHuman() || G.myChar, id, options[o.def || 0].id, true); });
+      },
+      fakePin(x, z) { G.ws.fakePins = (G.ws.fakePins || []).concat([[x, z]]).slice(-3); G.wsDirty = true; },
       msg(m) {
         if (m.human && CHARACTERS[m.as] && G.story) { G.story.huella[m.as] = (G.story.huella[m.as] || 0) + (m.audio ? 2 : 1); G.wsDirty = true; }
-        const e = { k: 'msg', id: 'm' + (G.msgId++), text: m.text, to: m.to, edits: m.edits, audio: m.audio, photo: m.photo, autoGrow: m.autoGrow, whisper: m.whisper, distorted: m.distorted, from: m.as };
+        const e = { k: 'msg', id: 'm' + (G.msgId++), text: m.text, to: m.to, trap: m.trap, clue: m.clue, edits: m.edits, audio: m.audio, photo: m.photo, autoGrow: m.autoGrow, whisper: m.whisper, distorted: m.distorted, from: m.as };
         const realTime = fmtTime(1 + Math.floor(G.time / 60));
         if (m.as === 'sys') e.sys = true;
         else if (m.as === 'grupo') { e.name = GROUP_NAME; e.color = '#e0e0e0'; e.time = m.time || '3:33'; e.read = true; }
         else {
           e.name = CHARACTERS[m.as].name; e.color = CHARACTERS[m.as].color;
-          if (m.fake) { if (m.time || Math.random() < 0.5) { e.time = '3:33'; e.read = true; } else { e.time = realTime; e.read = false; } e.distorted = true; }
+          if (m.fake) {
+            // con más Huella, el Quinto imita mejor: a veces el mensaje falso no tiene ninguna pista
+            const h = G.story?.huella?.[m.as] || 0, tell = Math.max(0.3, 1 - h / 25);
+            if (!m.time && Math.random() > tell) { e.time = realTime; e.read = true; e.distorted = false; e.perfect = true; }
+            else { if (m.time || Math.random() < 0.5) { e.time = '3:33'; e.read = true; } else { e.time = realTime; e.read = false; } e.distorted = true; }
+          }
           else { e.time = m.time || realTime; e.read = true; }
         }
         G.emitEv(e);
@@ -281,8 +302,17 @@ export class Game {
       this.D.door(id, !this.ws.doors[id]); this.D.sfx('door', { x: it.x, z: it.z }); return;
     }
     if (it.kind === 'pila') { this.D.take(id); this.emitEv({ k: 'pila', to: by }); return; }
+    if (it.kind === 'powerbank') { this.D.take(id); this.emitEv({ k: 'charge', to: by, v: it.v || 40 }); return; }
     if (it.kind === 'note') { this.D.take(id); this.notesRun.add(it.idx); this.emitEv({ k: 'note', idx: it.idx, by }); return; }
     if (it.kind === 'look' && it.text) this.D.toast(it.text, by);
+  }
+  hostChoice(by, id, opt, auto) {
+    if (!this.story || this.story.choices[id]) return;
+    const o = (this.pendingChoice?.[id] || []).find(x => x.id === opt); if (!o) return;
+    this.story.choices[id] = opt; this.wsDirty = true;
+    this.emitEv({ k: 'choiceDone', id, opt, by });
+    if (!auto || this.players[by]?.ctrl === 'human') this.D.msg({ as: by, text: o.text, real: true, human: !auto });
+    this.chapter.onChoice?.(this.D, id, opt, by); this.saveRun();
   }
   hostAbility(by, d) {
     const p = this.players[by];
@@ -330,13 +360,16 @@ export class Game {
         setTimeout(() => { Scare.play(e, this); this.local.damageSanity(e.fake ? 10 : 25); if (e.post) setTimeout(() => this.hud.toast(e.post), 1500); }, (e.delay || 0) * 1000);
         break;
       }
-      case 'call': PhoneUI.incomingCall('████████ (videollamada)', ans => { if (ans) Scare.play({ kind: 'videollamada' }, this); this.local.damageSanity(ans ? 25 : 8); if (!ans) this.hud.toast('Cortaste. Te vuelve a llamar… y corta.'); }); break;
+      case 'call': this.incomingCall(e); break;
+      case 'choice': PhoneUI.choice(e); if (!PhoneUI.open) this.hud.peek('Tenés que elegir qué contestar en el chat 📱'); break;
+      case 'choiceDone': PhoneUI.choiceDone(e.id, e.opt, CHARACTERS[e.by]?.name || '?'); break;
+      case 'charge': this.phone.add(e.v); Audio.pickup(); this.hud.toast(`Power bank: +${e.v}% de batería. Celu al ${Math.floor(this.phone.bat)}%.`); break;
       case 'caught': {
         const p = this.players[e.id]; p.ghost = true; setGhost(this.models[e.id], true);
         if (e.id === this.myChar) {
           Scare.play({ kind: 'atrapado' }, this); this.local.damageSanity(30);
-          if (me.hidden) this.unhide();
-          setTimeout(() => { me.x = this.chapterCfg.respawn[0] + 1.5; me.z = this.chapterCfg.respawn[1]; me.flash = false; this.hud.toast('Quedaste "en el grupo". Tus amigos te pueden rescatar en el punto de RESCATE.'); }, 1400);
+          if (me.hidden) this.unhide(); this.phone.stopCharge(); this.phone.setCamQuiet(); this.phone.light = false; this.local.flashOn = false;
+          setTimeout(() => { me.x = this.chapterCfg.respawn[0] + 1.5; me.z = this.chapterCfg.respawn[1]; this.hud.toast('Quedaste "en el grupo". Tus amigos te pueden rescatar en el punto de RESCATE.'); }, 1400);
         } else { this.hud.toast(`${CHARACTERS[e.id].name} quedó "en el grupo".`); Audio.staticBurst(0.5, 0.3); }
         if (this.isHost && p.ctrl === 'ai') { p.x = this.chapterCfg.respawn[0] + 1; p.z = this.chapterCfg.respawn[1] + 1; }
         break;
@@ -350,7 +383,7 @@ export class Game {
         Audio.pickup(); break;
       }
       case 'pila': this.local.pilas++; Audio.pickup(); this.hud.toast(`Pila (+1). Tenés ${this.local.pilas}. ${isTouch ? '🔋' : 'G'} para darle una a un compañero.`); if (this.local.battery < 60) this.usePila(); break;
-      case 'give': if (e.to === this.myChar) { this.local.pilas++; this.hud.toast(`${CHARACTERS[e.from].name} te dio una pila.`); if (this.local.battery < 60) this.usePila(); } break;
+      case 'give': if (e.to === this.myChar) { if (e.bat) { this.phone.add(e.bat); this.hud.toast(`${CHARACTERS[e.from].name} te pasó ${e.bat}% de batería del celu.`); } else { this.local.pilas++; this.hud.toast(`${CHARACTERS[e.from].name} te dio una pila.`); if (this.local.battery < 60) this.usePila(); } } break;
       case 'note': {
         const [who, txt] = COLLECTIBLES[e.idx]; addToGallery([e.idx]); Audio.notif();
         this.hud.note(`"${txt}" — ${who === '???' ? '???' : CHARACTERS[who].name}`, loadGallery().size);
@@ -403,7 +436,8 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.time += dt;
     const inp = Input.read(); const me = this.me; const L = this.local;
     // botones
-    if (inp.pressed.has('phone')) PhoneUI.toggle();
+    if (inp.pressed.has('phone')) { if (!PhoneUI.open && !this.phone.on) this.phone.showOff(); else PhoneUI.toggle(); }
+    if (inp.pressed.has('cam') && !PhoneUI.open) this.phone.setCam();
     if (inp.pressed.has('esc') && !PhoneUI.open) this.hud.pause?.();
     if (!PhoneUI.open) {
       if (inp.pressed.has('flash')) this.toggleFlash();
@@ -413,7 +447,9 @@ export class Game {
     }
     Voice.setTalking(inp.talk && this.opts.voice); this.hud.mic(Voice.talking);
     if (Voice.talking && this.time - (this.lastNoise || 0) > 1) { const lv = Voice.micLevel(); if (lv > 0.18) { this.lastNoise = this.time; this.sendNoise(me.x, me.z, 1.5); } }
-    const noise = L.update(dt, PhoneUI.open ? { ...inp, mx: 0, mz: 0, run: false } : inp, this);
+    const noise = this.phone.withCam(() => L.update(dt, PhoneUI.open ? { ...inp, mx: 0, mz: 0, run: false } : inp, this));
+    this.phone.update(dt);
+    me.flash = !me.ghost && !me.hidden && (L.flashOn || this.phone.light); me.bat = this.phone.bat;
     if (noise > 0.5 && this.isHost) this.brain.hear(me.x, me.z, 1);
     if (L.battery <= 8 && L.pilas > 0) this.usePila();
     // cámara
@@ -427,7 +463,7 @@ export class Game {
     if (this.isHost) this.hostTick(dt);
     else {
       this.sendT = (this.sendT || 0) - dt;
-      if (this.sendT <= 0) { this.sendT = 1 / 15; this.net.toHost({ t: 'in', x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(3), f: me.flash, h: me.hidden, r: me.running, s: L.sanity | 0 }); if (me.running) this.sendNoise(me.x, me.z, 1); }
+      if (this.sendT <= 0) { this.sendT = 1 / 15; this.net.toHost({ t: 'in', x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(3), f: me.flash, h: me.hidden, r: me.running, s: L.sanity | 0, b: Math.round(this.phone.bat) }); if (me.running) this.sendNoise(me.x, me.z, 1); }
       const E = this.enemy; const k = 1 - Math.exp(-dt * 10);
       if (Math.hypot(E.tx - E.x, E.tz - E.z) > 8) { E.x = E.tx; E.z = E.tz; } else { E.x += (E.tx - E.x) * k; E.z += (E.tz - E.z) * k; }
       E.ry = angLerp(E.ry, E.tr, k);
@@ -481,6 +517,25 @@ export class Game {
         else if (z.all && inside.length && this.ws.step === this.chapter.steps.length - 1 && this.time > (this.waitToastT || 0)) { this.waitToastT = this.time + 6; this.D.toast('Esperando a que lleguen todos…', inside[0].id); }
       }
     }
+    // la hora: siempre 3:33… salvo cuando el Quinto se acerca. A las 3:40 empieza la persecución.
+    if (this.brain.state !== 'off') {
+      const near = CHAR_ORDER.some(c => { const p = this.players[c]; return !p.ghost && dist2(p.x, p.z, this.brain.x, this.brain.z) < 14; });
+      this.dread = Math.max(0, (this.dread || 0) + dt * (near ? 1 : -0.15));
+    } else this.dread = Math.max(0, (this.dread || 0) - dt * 0.6);
+    const minute = Math.min(7, Math.floor(this.dread / 7));
+    if (minute !== (this.ws.clock || 0)) {
+      this.ws.clock = minute; this.wsDirty = true;
+      if (minute === 7 && this.brain.state !== 'off') {
+        const t = this.D.randomHuman(); if (t) { this.brain.state = 'chase'; this.brain.target = t; this.brain.cool = 0; this.brain.lostT = 0; }
+        this.D.msg({ as: 'grupo', text: '3:40', time: '3:40', distorted: true }); this.dread = 5 * 7; this.D.sfx('static', { v: 0.6 });
+      }
+    }
+    // pines falsos del Quinto en el mapa
+    if (this.brain.state !== 'off' && this.time > (this.fakePinT ?? 25)) {
+      this.fakePinT = this.time + 50 + Math.random() * 40; const n = this.chapterCfg.nodes[(Math.random() * this.chapterCfg.nodes.length) | 0];
+      if (n) this.D.fakePin(n[0] + (Math.random() - 0.5) * 6, n[1] + (Math.random() - 0.5) * 6);
+    }
+    this.me.bat = this.phone.bat;
     // envío de estado
     if (this.wsDirty) { this.wsDirty = false; this.applyWs(this.ws); if (!this.offline) this.net.broadcast({ t: 'ws', ws: this.ws }); }
     this.snapT = (this.snapT || 0) - dt;
@@ -490,10 +545,41 @@ export class Game {
       this.net.broadcast({ t: 'snap', p: CHAR_ORDER.map(c => { const p = this.players[c]; return [c, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(3), (p.flash ? 1 : 0) | (p.ghost ? 2 : 0) | (p.hidden ? 4 : 0) | (p.running ? 8 : 0)]; }), e: [+b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), this.enemy.vis ? 1 : 0, b.state] });
     }
   }
+  objectivePin() { const st = this.chapter.steps[this.ws?.step || 0]; return this.chapter.pinFor && this.ws ? this.chapter.pinFor(this.ws) : st?.pin; }
+  // Llamada: atender = pista o susto (gasta batería); no atender = suena y vibra, y eso atrae al Quinto.
+  incomingCall(e) {
+    if (!this.phone.on) return;
+    const me = this.me;
+    PhoneUI.incomingCall(e.from ? `${CHARACTERS[e.from].name}${e.video === false ? '' : ' (videollamada)'}` : '████████ (videollamada)', ans => {
+      if (ans) {
+        this.phone.add(-CALL_COST);
+        if (e.clue) { const v = $('#vcall'); v.querySelector('.v-name').textContent = e.from ? CHARACTERS[e.from].name : '████████'; v.querySelector('.v-text').textContent = e.clue; v.classList.add('on'); Audio.staticBurst(0.5, 0.15); setTimeout(() => v.classList.remove('on'), 4500 + e.clue.length * 40); }
+        else { Scare.play({ kind: 'videollamada' }, this); this.local.damageSanity(25); }
+      } else if (ans === false) { this.hud.toast('Cortaste.'); this.local.damageSanity(4); }
+      else { this.hud.toast(`Llamada perdida de ${e.from ? CHARACTERS[e.from].name : '████████'}. Sonó todo el tiempo…`); this.local.damageSanity(8); }
+    }, { video: e.video, onRing: () => this.sendNoise(me.x, me.z, 1.3) });
+  }
+  // Audios del chat: se escuchan con el celu en la oreja. Algunos son pista; otros, trampa.
+  playAudioMsg(m) {
+    if (!this.phone.on) return this.phone.showOff();
+    const me = this.me; this.phone.ear(m.trap ? 3 : 4);
+    Audio.staticBurst(0.6, 0.18);
+    if (m.trap) { Audio.whisper(3, 0.45); this.local.damageSanity(12); this.sendNoise(me.x, me.z, 1.4); this.hud.subtitle('🎧 audio', '(respiración… y tu nombre, muy bajito)', '#c66'); if (Math.random() < 0.4) setTimeout(() => Scare.play({ kind: 'audio', fake: true }, this), 2600); }
+    else if (m.clue) { Audio.babble(14, 140, 0.18); this.hud.subtitle(`🎧 ${m.name || 'audio'}`, m.clue, m.color || '#9c9'); }
+    else { Audio.babble(12, m.pitch || 150, 0.18); Audio.whisper(2, 0.2); }
+  }
+  // susto mientras cargás el celu (por ahora tensión; el screamer completo llega con el rediseño del Quinto)
+  chargeScare() {
+    const me = this.me;
+    if (Math.random() < 0.5) { Audio.knock(3, me.x - Math.sin(me.ry) * -4, me.z - Math.cos(me.ry) * -4); this.hud.toast('Golpearon atrás tuyo. No te muevas o se corta la carga.'); }
+    else { Audio.whisper(2.5, 0.35); this.hud.toast('En la pantalla negra del celu se refleja alguien atrás tuyo.'); this.local.damageSanity(10); }
+  }
   saveRun() { if (this.isHost && this.ws) writeSave({ ch: this.ws.ch, notes: [...this.notesRun], story: this.story }); }
   // Audio viejo del grupo: subtítulos en secuencia con la "voz" del personaje.
   playMemory(id) {
     const r = RECUERDOS[id]; if (!r) return; const c = CHARACTERS[r.char];
+    if (!this.phone.on) return this.phone.showOff();
+    this.phone.ear(r.lines.reduce((a, l) => a + 2.6 + l.length * 0.035, 0));
     clearTimeout(this.memT); let i = 0;
     const pitch = { tahiel: 160, maxi: 120, benja: 110, fran: 135 }[r.char];
     const next = () => {
@@ -509,18 +595,22 @@ export class Game {
   // ------------------------------------------------------------------ acciones locales
   toggleFlash() {
     const me = this.me; if (me.ghost) return;
-    if (this.ws?.flags?.noflash) { this.hud.toast('Todavía no tenés linterna. La del celu no anda.'); return; }
-    if (this.local.battery <= 0) { if (this.local.pilas > 0) this.usePila(); else { this.hud.toast('Sin batería. Buscá pilas.'); return; } }
-    me.flash = !me.flash; Audio.click();
-    if (me.flash) this.sendNoise(me.x, me.z, 0.4);
+    const L = this.local;
+    // sin linterna de verdad (o sin pilas), se usa la del celu, que es más débil y gasta batería
+    if (this.ws?.flags?.noflash || (!L.flashOn && L.battery <= 0 && L.pilas <= 0)) { this.phone.toggleLight(); if (this.phone.light) this.hud.toast('Linterna del celu: alumbra poco y gasta batería.'); return; }
+    if (L.battery <= 0 && !L.flashOn) this.usePila();
+    L.flashOn = !L.flashOn; if (L.flashOn) this.phone.light = false; Audio.click();
+    if (L.flashOn) this.sendNoise(me.x, me.z, 0.4);
   }
   usePila() { if (this.local.pilas <= 0) return; this.local.pilas--; this.local.battery = Math.min(100, this.local.battery + 55); this.hud.toast(`Cambiaste las pilas. Batería ${this.local.battery | 0}%`); }
   givePila() {
     const me = this.me; const mate = CHAR_ORDER.filter(c => c !== this.myChar && !this.players[c].ghost).map(c => this.players[c]).sort((a, b) => dist2(a.x, a.z, me.x, me.z) - dist2(b.x, b.z, me.x, me.z))[0];
     if (!mate || dist2(mate.x, mate.z, me.x, me.z) > 3) { this.hud.toast('Acercate a un compañero para darle una pila.'); return; }
-    if (this.local.pilas <= 0) { this.hud.toast('No tenés pilas para compartir.'); return; }
-    this.local.pilas--; this.hud.toast(`Le diste una pila a ${CHARACTERS[mate.id].name}.`);
-    if (mate.ctrl === 'human') { if (this.isHost) this.emitEv({ k: 'give', to: mate.id, from: this.myChar }); else this.net.toHost({ t: 'give', to: mate.id }); }
+    let bat = 0;
+    if (this.local.pilas > 0) { this.local.pilas--; this.hud.toast(`Le diste una pila a ${CHARACTERS[mate.id].name}.`); }
+    else if (this.phone.bat > 15) { bat = 10; this.phone.add(-bat); this.hud.toast(`Le pasaste ${bat}% de batería del celu a ${CHARACTERS[mate.id].name}.`); }
+    else { this.hud.toast('No tenés pilas ni batería de sobra para pasar.'); return; }
+    if (mate.ctrl === 'human') { if (this.isHost) this.emitEv({ k: 'give', to: mate.id, from: this.myChar, bat }); else this.net.toHost({ t: 'give', to: mate.id, bat }); }
   }
   interact() {
     const me = this.me;
@@ -528,10 +618,12 @@ export class Game {
     if (me.ghost) { this.hud.toast('Estás del otro lado. No podés tocar nada.'); return; }
     const it = this.focus; if (!it) return;
     if (it.kind === 'hide') {
-      this.local.hideSpot = it; this.local.preHide = [me.x, me.z]; me.hidden = true; me.flash = false;
+      this.local.hideSpot = it; this.local.preHide = [me.x, me.z]; me.hidden = true; this.local.flashOn = false; this.phone.light = false; this.phone.setCamQuiet();
       this.hud.toast(isTouch ? 'Escondido. ✋ para salir.' : 'Escondido. E para salir.'); Audio.door(); return;
     }
     if (it.kind === 'look' && !it.host) { this.hud.examine(it.text); return; }
+    if (it.kind === 'enchufe') { this.phone.startCharge(it); return; }
+    if (it.kind === 'fakedoor') { Audio.knock(1, it.x, it.z); this.hud.examine(this.phone.cam ? 'Por la cámara se ve clarito: no hay puerta. Es pared.' : 'El picaporte no gira. Es como si del otro lado no hubiera nada… Mirala con la cámara del celu.'); return; }
     if (it.kind === 'keypad') { this.hud.keypad(code => this.sendAct(it.id, { code })); return; }
     this.sendAct(it.id, {});
   }
@@ -564,7 +656,9 @@ export class Game {
     }
     // linterna propia
     const L = this.local; const qd = this.quintoDist();
-    let fi = this.me.flash ? 55 * (L.battery < 20 ? 0.4 + L.battery / 35 : 1) : 0;
+    const real = L.flashOn && this.me.flash, cel = !real && this.me.flash;
+    let fi = real ? 55 * (L.battery < 20 ? 0.4 + L.battery / 35 : 1) : cel ? 16 : 0;
+    this.flash.distance = real ? 24 : 11; this.flash.angle = real ? 0.5 : 0.62;
     if (qd < 12 && this.me.flash && Math.random() < 0.15 * (1 - qd / 12) * 3) fi *= Math.random() * 0.3;
     this.flash.intensity = fi;
   }
@@ -634,15 +728,22 @@ export class Game {
   }
   render() {
     const sanity = this.local.sanity / 100;
+    // la cámara del celu muestra la imagen con un poquito de retraso
+    const cam = this.phone.cam, r0 = this.camera.rotation.y, p0 = this.camera.rotation.x;
+    if (cam) { this.camera.rotation.y = this.phone.lag.ry; this.camera.rotation.x = this.phone.lag.pitch; }
+    this.renderInner(sanity);
+    if (cam) { this.camera.rotation.y = r0; this.camera.rotation.x = p0; }
+    this.hud.lowFx(sanity, this.qNear);
+  }
+  renderInner(sanity) {
     if (this.post) {
       const u = this.post.uniforms; u.time.value = this.time;
       u.ca.value = (1 - sanity) * 1.4 + this.qNear * 0.8 + (this.local.zeroT > 0 ? 1.5 : 0);
       u.vig.value = 0.3 + (1 - sanity) * 0.7; u.grain.value = 0.5 + (1 - sanity) * 0.8; u.stat.value = this.qNear * 0.25 + Scare.staticAmt;
-      u.red.value = Scare.redAmt;
+      u.red.value = Scare.redAmt; u.camv.value = this.phone.cam ? 1 : 0; if (this.phone.cam) u.grain.value += 0.45;
       this.renderer.setRenderTarget(this.rt); this.renderer.render(this.scene, this.camera);
       this.renderer.setRenderTarget(null); this.renderer.render(this.postScene, this.postCam);
     } else this.renderer.render(this.scene, this.camera);
-    this.hud.lowFx(sanity, this.qNear);
   }
 
   // ------------------------------------------------------------------ efectos varios
@@ -817,9 +918,13 @@ function makeHUD(G) {
       const L = G.local;
       el('bar-san').style.width = L.sanity + '%'; el('bar-bat').style.width = L.battery + '%'; el('bar-sta').style.width = L.stamina + '%';
       el('h-pilas').textContent = '🔋×' + L.pilas;
+      const pb = G.phone.bat; el('bar-cel').style.width = pb + '%'; el('t-cel').textContent = `CELU ${Math.ceil(pb)}%`;
+      el('h-clock').textContent = clockText(G.ws?.clock); el('h-clock').classList.toggle('late', !!G.ws?.clock);
+      el('b-cam').classList.toggle('active', G.phone.cam);
       el('h-cd').textContent = L.cool > 0 ? Math.ceil(L.cool) + 's' : 'LISTA';
       el('b-abil').classList.toggle('cd', L.cool > 0);
       el('b-flash').classList.toggle('active', G.me.flash);
+      el('bar-bat').parentNode.style.opacity = G.ws?.flags?.noflash ? 0.35 : 1;
       if ((mmT -= dt) <= 0) { mmT = 0.15; drawMap(); }
     },
     pause: null,
@@ -866,7 +971,7 @@ function makeHUD(G) {
     const rp = G.chapterCfg.respawn; mctx.fillStyle = '#4f4'; mctx.fillRect(rp[0] * k - 2, rp[1] * k - 2, 4, 4);
     for (const id of CHAR_ORDER) { if (id === G.myChar) continue; const p = G.players[id]; mctx.fillStyle = p.ghost ? '#88a' : CHARACTERS[id].color; mctx.beginPath(); mctx.arc(p.x * k, p.z * k, 3, 0, 7); mctx.fill(); }
     // pin rojo de Benja (o compartido)
-    const step = G.chapter.steps[G.ws?.step || 0]; const pin = G.chapter.pinFor && G.ws ? G.chapter.pinFor(G.ws) : step?.pin;
+    const pin = G.objectivePin();
     if (pin && (G.myChar === 'benja' || G.pinShared > 0)) { mctx.fillStyle = '#f33'; mctx.beginPath(); mctx.arc(pin[0] * k, pin[1] * k - 4, 4, 0, 7); mctx.fill(); mctx.beginPath(); mctx.moveTo(pin[0] * k - 3, pin[1] * k - 3); mctx.lineTo(pin[0] * k + 3, pin[1] * k - 3); mctx.lineTo(pin[0] * k, pin[1] * k + 3); mctx.fill(); }
     mctx.restore();
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(S / 2, S / 2 - 6); mctx.lineTo(S / 2 - 4, S / 2 + 4); mctx.lineTo(S / 2 + 4, S / 2 + 4); mctx.fill();

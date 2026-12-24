@@ -39,6 +39,8 @@ const C3 = {
     fuse('fus1', 2.6, 0.8, 0.9); fuse('fus2', 17, 11.7, 0.3); fuse('fus3', 18.5, 0.7, 1.6);
     W.box(18.5, 1, 0.5, 2, 2, 0.5, 'metal'); // estante
     W.box(1, 0.4, 1, 0.5, 0.8, 0.6, 'blanco'); // inodoro
+    W.enchufe('enchCiber', 15.4, 11.6, 1.15, 'la zapatilla del mostrador');
+    W.powerbank('pbCiber', 10.3, 6, 0.86, 35, 'Agarrar power bank de la PC 12');
     W.hideSpot('mostrador', 17, 12.2, 'Esconderte abajo del mostrador', [17, 0.6, 12.4]);
     W.hideSpot('bano', 2, 2, 'Encerrarte en el baño', [1.5, 1.4, 1.5]);
     W.pila('pila1', 7.7, 11.2, 0.9); W.pila('pila2', 15.5, 1, 0.9);

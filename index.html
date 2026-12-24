@@ -31,6 +31,7 @@
       <div class="h-row"><span id="h-char"></span> <span id="h-pilas">🔋×0</span></div>
       <div class="bar"><i id="bar-san"></i><b>CORDURA</b></div>
       <div class="bar bat"><i id="bar-bat"></i><b>LINTERNA</b></div>
+      <div class="bar cel"><i id="bar-cel"></i><b id="t-cel">CELU 34%</b></div>
       <div class="bar sta"><i id="bar-sta"></i><b>AIRE</b></div>
       <div class="h-row small"><span id="h-abil"></span> · <span id="h-cd">LISTA</span></div>
     </div>
@@ -57,15 +58,17 @@
       <button class="tbtn" id="b-phone">📱<span id="phone-badge"></span></button>
       <button class="tbtn" id="b-talk">🎙</button>
       <button class="tbtn" id="b-give">🔋</button>
+      <button class="tbtn" id="b-cam">📷</button>
     </div>
   </div>
 
   <!-- celular del juego -->
   <div id="phone">
     <div class="p-head"><button class="p-close">←</button><div class="p-avatar">🆙</div><div><div class="p-title"></div><div class="p-sub"></div></div></div>
-    <div class="p-tabs"><button data-tab="chat" class="on">💬 Chat</button><button data-tab="rec">🎒 Recuerdos</button></div>
+    <div class="p-tabs"><button data-tab="chat" class="on" title="Chat">💬</button><button data-tab="map" title="Mapa">🗺</button><button data-app="cam" title="Cámara">📷</button><button data-app="light" title="Linterna del celu">🔦</button><button data-tab="rec" title="Recuerdos">🎒</button></div>
     <div class="p-list"></div>
     <div class="p-rec"></div>
+    <div class="p-map"><canvas></canvas><div class="m-foot">📍 objetivo · el mapa gasta batería</div></div>
     <div class="p-typing"></div>
     <div class="p-bar"><input class="p-input" placeholder="Mensaje" maxlength="200" autocomplete="off" /><button class="p-send">➤</button></div>
   </div>
@@ -76,6 +79,11 @@
     <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
     <button data-k="c">C</button><button data-k="0">0</button><button data-k="x">✖</button></div></div>
   <div id="ending"></div>
+  <div id="camui"><div class="cam-rec">● REC</div><div id="cam-time">3:33 AM</div><i class="cc tl"></i><i class="cc tr"></i><i class="cc bl"></i><i class="cc br"></i></div>
+  <div id="ear"><span>🎧 escuchando el audio con el celu en la oreja…</span></div>
+  <div id="phoneoff"><div class="refl"></div><div class="refl two"></div></div>
+  <div id="charge"><i></i><b>⚡</b></div>
+  <div id="vcall"><div class="v-name"></div><div class="v-text"></div></div>
 
   <!-- pantallas -->
   <div id="screens">

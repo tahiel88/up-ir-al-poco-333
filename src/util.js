@@ -54,10 +54,12 @@ export function makeLabel(text, color = '#fff') {
 }
 
 // ---------- colisiones 2D con cajas (AABB en XZ) ----------
+// cam: colisiones que se atraviesan sólo mirando por la cámara del celu (lo setea el jugador local)
+export const colFlags = { cam: false };
 export function collideCircle(x, z, r, boxes) {
   for (let it = 0; it < 2; it++) {
     for (const b of boxes) {
-      if (b.off) continue;
+      if (b.off || (b.cam && colFlags.cam)) continue;
       const cx = clamp(x, b.x0, b.x1), cz = clamp(z, b.z0, b.z1);
       const dx = x - cx, dz = z - cz; const d = dx * dx + dz * dz;
       if (d < r * r) {

@@ -11,7 +11,7 @@ export class LocalPlayer {
     this.p = p; // referencia al estado compartido del jugador
     this.pitch = 0; this.stamina = 100; this.battery = 100; this.sanity = 100; this.pilas = 0;
     this.stepAcc = 0; this.bob = 0; this.hist = []; this.lastDamage = 0; this.invertT = 0; this.zeroT = 0;
-    this.hideSpot = null; this.cool = 0; this.speed = 0;
+    this.hideSpot = null; this.cool = 0; this.speed = 0; this.flashOn = false;
   }
   // Movimiento + estado personal. Devuelve info de ruido.
   update(dt, inp, G) {
@@ -39,7 +39,7 @@ export class LocalPlayer {
     // historial para la habilidad de Fran (3 s)
     this.hist.push({ t: G.time, x: p.x, z: p.z, s: this.sanity }); while (this.hist.length && this.hist[0].t < G.time - 3.2) this.hist.shift();
     // linterna y batería
-    if (p.flash) { this.battery = Math.max(0, this.battery - 0.45 * dt); if (this.battery <= 0) { p.flash = false; G.hud.toast('Linterna sin batería. Buscá pilas.'); } }
+    if (this.flashOn) { this.battery = Math.max(0, this.battery - 0.45 * dt); if (this.battery <= 0) { this.flashOn = false; G.hud.toast('Linterna sin pilas. Buscá pilas o usá la del celu.'); } }
     // cordura
     if (!p.ghost) {
       const light = p.flash || G.litAt(p.x, p.z);
