@@ -130,7 +130,7 @@ const C1 = {
     if (s === 3) {
       D.sfx('static', { v: 0.6 }); D.door('puerta', true); D.sfx('door', { x: 4, z: 0 });
       D.msg({ as: 'grupo', text: 'ya entré', time: '3:33', distorted: true });
-      D.after(1.5, () => D.enemyOn(4, -1.5, 'hear', 4, 4));
+      D.after(1.5, () => D.chase(4, -1.5));
       D.after(3, () => D.say('maxi', 'BURRO CORRAN'));
     }
     if (s === 4) { D.say('benja', 'genio, salgan, salgan'); }
@@ -144,9 +144,10 @@ const C1 = {
     return false;
   },
   onZone(D, id, by) { if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },
-  onChoice(D, id, opt) {
+  onChoice(D, id, opt, by) {
     if (id !== 'c1_puerta') return;
-    if (opt === 'quien') D.after(2, () => D.msg({ as: 'grupo', text: 'el quinto', time: '3:33', distorted: true }));
+    // el que le preguntó quién era le llamó la atención: el Quinto lo va a buscar primero en las persecuciones
+    if (opt === 'quien') { D.story.target = by; D.after(2, () => D.msg({ as: 'grupo', text: `el quinto. y vos me caés bien, ${by}`, time: '3:33', distorted: true })); }
     if (opt === 'fran') D.after(2, () => D.msg({ as: 'fran', fake: true, text: 'si, estoy adentro. al lado tuyo' }));
     if (opt === 'nadie') D.after(2, () => D.say('maxi', 'ESO, NO ABRAN A NADIE'));
   },

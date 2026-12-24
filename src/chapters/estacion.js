@@ -70,6 +70,12 @@ const C5 = {
     W.hideSpot('banco2', 22.2, 4.4, 'Agacharte detrás del banco', [22.8, 0.5, 6]);
     W.colliders.push({ x0: -60, x1: -56, z0: -70, z1: 70 }, { x0: 24, x1: 30, z0: -70, z1: 70 }, { x0: -60, x1: 30, z0: -74, z1: -70 }, { x0: -60, x1: 30, z0: 70, z1: 74 });
     recuerdo(W, 'lentes', 22.6, 6.5, 0.56, { label: 'Agarrar los lentes de Fran (Recuerdo)' });
+    // carteles del andén
+    W.sign(0, 2.6, -20, 0, 2.6, 0.55, 'NO CRUCE LAS VÍAS', { bg: '#f2f2f2', fg: '#b00', size: 34, bold: true, double: true, w: 512, h: 96 });
+    W.sign(20, 2.6, -18, 0, 3, 0.55, 'ANDÉN 2 → Ruta 3', { bg: '#0b3a7a', fg: '#fff', size: 34, bold: true, double: true, w: 512, h: 96 });
+    W.sign(0, 2.6, 18, 0, 3, 0.6, ['PRÓXIMO TREN', '3:33'], { bg: '#111', fg: '#ff9a00', size: 30, double: true, w: 512, h: 128 });
+    W.zone({ id: 'paso', x0: -4, x1: 24, z0: -38, z1: -30 });
+    W.zone({ id: 'boleteriaZ', x0: -23, x1: -17, z0: -6, z1: -2 });
     W.zone({ id: 'hall', x0: -25, x1: -11, z0: -7, z1: 7 });
     W.zone({ id: 'anden1', x0: -3.5, x1: 3.8, z0: -30, z1: 30 });
     W.zone({ id: 'anden2', x0: 16.2, x1: 23.8, z0: -30, z1: 30 });
@@ -102,8 +108,10 @@ const C5 = {
       D.after(12, () => D.msg({ as: 'tahiel', fake: true, text: 'el codigo es 3333', time: '3:33' }));
     }
     if (s === 3) D.after(4, () => D.enemyOn(0, 40, 'patrol'));
+    if (s === 5) D.after(2, () => D.choice('c5_quinto', 'Benja: "si llegamos a la antena, ¿qué le decimos al Quinto?"', [{ id: 'perdon', text: 'perdón por dejar el grupo muerto' }, { id: 'andate', text: 'que se vaya del grupo y listo' }], { timeout: 20 }));
     if (s === 4) {
       D.after(3, () => { D.ev({ k: 'train', mode: 'pass' }); D.sfx('train'); });
+      D.after(6.5, () => D.scare('all', { kind: 'tren', pre: 'En cada ventanilla hay una cara. Es la misma cara.' }));
       D.after(18, () => { D.ev({ k: 'train', mode: 'stop', track: 2 }); D.sfx('train', { dur: 6 }); D.setStep(5); });
     }
   },
@@ -120,6 +128,8 @@ const C5 = {
   onZone(D, id, by) {
     if (id === 'hall' && D.ws.step === 0) D.setStep(1);
     if (id === 'anden2' && D.ws.step === 3) D.setStep(4);
+    if (id === 'paso' && D.ws.step === 3 && once(D, 'pasoChase')) { D.sfx('static', { v: 0.5 }); D.toast('La barrera del paso a nivel baja sola. Y algo corre por las vías.'); D.chase(10, 30); }
+    if (id === 'boleteriaZ' && D.ws.step <= 1 && once(D, 'boleteria')) D.scare(by, { kind: 'boleteria', delay: 2.4, pre: 'Detrás del vidrio de la boletería hay alguien. Te está por vender un boleto.' });
     if (id === 'tren' && D.ws.step === 5 && needRec(D, 'lentes', by, 'Falta algo: los lentes de Fran están en el banco del andén 2. Es un Recuerdo.')) D.end();
   },
 };

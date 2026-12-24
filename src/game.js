@@ -14,7 +14,7 @@ import { Scare } from './screamer.js';
 import { Phone, clockText, CALL_COST } from './phone.js';
 import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES, RECUERDOS, RECUERDO_ORDER, STORY } from './data.js';
 import { writeSave, addToGallery, loadGallery } from './save.js';
-import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle } from './util.js';
+import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle, colFlags } from './util.js';
 
 const COOLDOWN = { tahiel: 22, maxi: 26, benja: 30, fran: 20 };
 const $ = s => document.querySelector(s);
@@ -250,6 +250,15 @@ export class Game {
       },
       enemyOn(x, z, state = 'patrol', tx, tz) { G.brain.nodes = G.chapterCfg.nodes; G.brain.activate(x, z, state); if (tx !== undefined) { G.brain.tx = tx; G.brain.tz = tz; G.brain.timer = 10; } },
       enemyOff() { G.brain.deactivate(); },
+      // persecución directa: va contra el elegido del Quinto (si eligieron mal en el chat) o contra alguien al azar
+      chase(x, z, to) {
+        D.enemyOn(x, z, 'chase'); const t = to || D.target();
+        if (t) { G.brain.target = t; G.brain.cool = 0; G.brain.lostT = 0; const p = G.players[t]; G.brain.tx = p.x; G.brain.tz = p.z; }
+      },
+      target() { const t = G.story?.target; const p = t && G.players[t]; return p && p.ctrl === 'human' && !p.ghost ? t : D.randomHuman(); },
+      noise(x, z, v = 1) { G.brain.hear?.(x, z, v); },
+      tp(char, x, z) { const p = G.players[char]; if (!p) return; if (p.ctrl === 'ai') { p.x = x; p.z = z; } G.emitEv({ k: 'tp', to: char, x, z }); },
+      bat(char) { return char === G.myChar ? G.phone.bat : (G.players[char]?.bat ?? 34); },
       randomHuman() { const h = CHAR_ORDER.filter(c => G.players[c].ctrl === 'human' && !G.players[c].ghost); return h[(Math.random() * h.length) | 0]; },
       nearestAI(x, z) { return CHAR_ORDER.filter(c => G.players[c].ctrl === 'ai' && !G.players[c].ghost).sort((a, b) => dist2(G.players[a].x, G.players[a].z, x, z) - dist2(G.players[b].x, G.players[b].z, x, z))[0]; },
       // "uno ilumina mientras otro arregla": tiene que haber al menos 2 en la caja y alguien con la linterna prendida
@@ -345,7 +354,7 @@ export class Game {
         Audio.babble(Math.min(16, 4 + e.text.length / 4), { tahiel: 160, maxi: 120, benja: 110, fran: 135 }[e.char], 0.2, x, z);
         break;
       }
-      case 'msg': {
+      case 'msg': W.onNotif?.(); {
         const mine = !e.sys && e.from === this.myChar && e.read && e.time !== '3:33' && !e.distorted;
         const m = { ...e, mine };
         if (!mine && !e.sys) { PhoneUI.typing(e.name || GROUP_NAME, true); setTimeout(() => { PhoneUI.typing('', false); PhoneUI.add(m); }, 1100); }
@@ -361,6 +370,8 @@ export class Game {
         break;
       }
       case 'call': this.incomingCall(e); break;
+      case 'sanity': if (e.to === this.myChar) this.local.damageSanity(e.v || 10); break;
+      case 'tp': if (e.to === this.myChar) { if (me.hidden) this.unhide(); me.x = e.x; me.z = e.z; this.phone.stopCharge(); } break;
       case 'choice': PhoneUI.choice(e); if (!PhoneUI.open) this.hud.peek('Tenés que elegir qué contestar en el chat 📱'); break;
       case 'choiceDone': PhoneUI.choiceDone(e.id, e.opt, CHARACTERS[e.by]?.name || '?'); break;
       case 'charge': this.phone.add(e.v); Audio.pickup(); this.hud.toast(`Power bank: +${e.v}% de batería. Celu al ${Math.floor(this.phone.bat)}%.`); break;
@@ -426,6 +437,11 @@ export class Game {
     else if (n === 'dog') { if (!this.enemy.vis || this.quintoDist() > 25) Audio.dogBark(e.x, e.z, 2 + (Math.random() * 3 | 0)); }
     else if (n === 'train') Audio.train(e.x, e.z, e.dur || 9);
     else if (n === 'bus') Audio.bus(7);
+    else if (n === 'howl') { if (!this.enemy.vis || this.quintoDist() > 25) Audio.howl(e.x, e.z); }
+    else if (n === 'drip') Audio.drip(e.x, e.z, e.n || 6);
+    else if (n === 'crowd') Audio.crowd(e.dur || 5);
+    else if (n === 'truck') Audio.truck(e.x, e.z);
+    else if (n === 'cumbia') Audio.cumbia(e.x, e.z, e.dur || 8);
     else if (n === 'thunder') { Audio.thunder(); this.lightning(); }
   }
 
@@ -491,6 +507,8 @@ export class Game {
     const due = this.timers.filter(t => t.t <= this.time); this.timers = this.timers.filter(t => t.t > this.time);
     due.forEach(t => { try { t.fn(); } catch (err) { console.error('guion:', err); } });
     // NPCs
+    // el Quinto y los compañeros con IA atraviesan los pasos que sólo se ven por la cámara
+    colFlags.cam = true;
     for (const id of CHAR_ORDER) { const p = this.players[id]; if (p.ctrl === 'ai') updateAI(p, dt, this); }
     // historial de posiciones (para Fran)
     this.posHistT = (this.posHistT || 0) - dt;
@@ -500,6 +518,7 @@ export class Game {
     // Quinto
     const list = CHAR_ORDER.map(c => this.players[c]);
     this.brain.update(dt, list, this.world.colliders, id => this.onCatch(id));
+    colFlags.cam = false;
     // Maxi NPC grita si lo persiguen
     const mx = this.players.maxi;
     if (mx.ctrl === 'ai' && !mx.ghost && this.brain.state === 'chase' && dist2(mx.x, mx.z, this.brain.x, this.brain.z) < 7 && this.time > (this.maxiAiCd || 0)) { this.maxiAiCd = this.time + 30; this.hostAbility('maxi', {}); }
@@ -564,6 +583,7 @@ export class Game {
     if (!this.phone.on) return this.phone.showOff();
     const me = this.me; this.phone.ear(m.trap ? 3 : 4);
     Audio.staticBurst(0.6, 0.18);
+    if (m.silent) { Audio.staticBurst(0.3, 0.05); this.hud.subtitle('🎧 audio · 0:47', '(…silencio total. Ni respiración.)', '#889'); return; }
     if (m.trap) { Audio.whisper(3, 0.45); this.local.damageSanity(12); this.sendNoise(me.x, me.z, 1.4); this.hud.subtitle('🎧 audio', '(respiración… y tu nombre, muy bajito)', '#c66'); if (Math.random() < 0.4) setTimeout(() => Scare.play({ kind: 'audio', fake: true }, this), 2600); }
     else if (m.clue) { Audio.babble(14, 140, 0.18); this.hud.subtitle(`🎧 ${m.name || 'audio'}`, m.clue, m.color || '#9c9'); }
     else { Audio.babble(12, m.pitch || 150, 0.18); Audio.whisper(2, 0.2); }
@@ -849,11 +869,22 @@ function busFx(W) {
 }
 function trainFx(W, mode, G) {
   const tr = W.train; if (!tr) return { update: () => false }; let t = 0;
-  let q = null; if (mode === 'pass') { q = buildQuinto(); q.scale.setScalar(0.8); q.position.set(-1.2, 0, 18.5); tr.add(q); }
+  let q = null, faces = null;
+  if (mode === 'pass') {
+    q = buildQuinto(); q.scale.setScalar(0.8); q.position.set(-1.2, 0, 18.5); tr.add(q);
+    // el Quinto en todas las ventanillas: la misma cara, mirando para el mismo lado
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const c = cv.getContext('2d');
+    c.fillStyle = '#000'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#b9b9b2'; c.beginPath(); c.ellipse(32, 36, 17, 24, 0, 0, 7); c.fill();
+    c.fillStyle = '#000'; c.fillRect(20, 28, 9, 7); c.fillRect(36, 28, 9, 7); c.fillStyle = '#fff'; c.fillRect(24, 31, 2, 2); c.fillRect(40, 31, 2, 2); c.fillStyle = '#200'; c.fillRect(18, 48, 28, 2);
+    const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
+    faces = new THREE.Group(); const geo = new THREE.PlaneGeometry(0.7, 0.8);
+    for (let i = 0; i < 4; i++) for (let k = -3; k <= 3; k++) for (const sx of [-1.53, 1.53]) { const f = new THREE.Mesh(geo, mat); f.position.set(sx, 1.45, i * 18.5 + k * 2.2); f.rotation.y = sx > 0 ? PI2 / 4 : -PI2 / 4; faces.add(f); }
+    tr.add(faces);
+  }
   return {
     update(dt) {
       t += dt;
-      if (mode === 'pass') { tr.position.z = -160 + t * 36; if (q) animateQuinto(q, dt, G.camera.position, 0); if (t > 9) { if (q) tr.remove(q); tr.position.z = -200; return false; } }
+      if (mode === 'pass') { tr.position.z = -160 + t * 36; if (q) animateQuinto(q, dt, G.camera.position, 0); if (t > 9) { if (q) tr.remove(q); if (faces) tr.remove(faces); tr.position.z = -200; return false; } }
       else { const k = Math.min(1, t / 6); tr.position.z = -150 + (1 - (1 - k) * (1 - k)) * 120; if (t > 6.5) return false; }
     },
   };
@@ -930,34 +961,53 @@ function makeHUD(G) {
     pause: null,
     hide() { hud.classList.add('hidden'); },
     ending(e, done) {
-      const box = el('ending'); box.classList.add('on'); box.innerHTML = '<div class="e-chat"></div>';
+      const box = el('ending'); box.classList.remove('dawn'); box.classList.add('on'); box.innerHTML = '<div class="e-chat"></div>';
       const chat = box.querySelector('.e-chat'); let t = 0;
-      const line = (html, cls = 'e-msg', delay = 1600) => { t += delay; setTimeout(() => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; chat.appendChild(d); Audio.notif(cls.includes('bad')); }, t); };
+      const line = (html, cls = 'e-msg', delay = 1600) => { t += delay; setTimeout(() => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; chat.appendChild(d); box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); Audio.notif(cls.includes('bad')); }, t); };
       const nm = (c) => `<b style="color:${CHARACTERS[c].color}">${CHARACTERS[c].name}</b>`;
-      if (e.good) {
+      const type = e.type || (e.good ? 'good' : 'bad'), ch = e.choices || {};
+      const esc2 = x => String(x).replace(/</g, '&lt;');
+      if (type === 'good') {
+        // amanece: la pantalla pasa de negro a celeste y naranja, y se escucha la Ruta 3
+        box.classList.add('dawn'); Audio.bus(14); setTimeout(() => Audio.bus(10), 6000);
         line(`<i>${GROUP_NAME}</i>`, 'e-sys', 400);
-        line('████████ salió del grupo', 'e-sys');
+        line(`Escribieron: "${esc2(e.name)}"`, 'e-sys');
+        line('████████ salió del grupo', 'e-sys', 2200);
+        line('<small>amanece sobre la Ruta 3. Pasa un camión. Después, otro.</small>', 'e-sys', 2200);
         line(`${nm('tahiel')}: ¿murió alguien? JAJSJSJS`);
-        line(`${nm('fran')}: literal no estoy enojado`);
+        line(`${nm('fran')}: literal no estoy enojado <small>(Se editó este mensaje)</small>`);
         line(`${nm('maxi')}: bueno, ¿alguien quiere jugar Apex?`);
         line(`${nm('benja')}: jijo`);
-        line('<h2>FINAL BUENO</h2><p>Son cuatro otra vez.</p>', 'e-end', 2600);
-      } else {
-        const ph = CHARACTERS[e.photo].name;
+        if (e.bat != null) line(`<small>🔋 ${Math.round(e.bat)}% de batería. ${e.bat < 25 ? 'Llegaron raspando.' : 'Les sobró para mandar un sticker.'}</small>`, 'e-sys');
+        if (ch.c5_quinto === 'perdon') line('<small>Antes de irse, el Quinto marcó como leído el "perdón".</small>', 'e-sys');
+        line('<h2>FINAL BUENO</h2><h3>SALIÓ DEL GRUPO</h3><p>Son cuatro otra vez.</p>', 'e-end', 2600);
+      } else if (type === 'bitter') {
+        const tr = e.trapped || 'tahiel';
         line(`<i>${GROUP_NAME}</i>`, 'e-sys', 400);
-        line(`Escribieron: "${String(e.name).replace(/</g, '&lt;')}"`, 'e-sys');
-        line('████████: no.', 'e-msg bad');
-        line(`El grupo ahora tiene 3 integrantes.`, 'e-sys');
-        line(`<b>Participantes:</b><br>${CHAR_ORDER.filter(c => c !== e.photo).map(c => nm(c)).join('<br>')}<br><b>████████</b> <i>(foto de perfil: ${ph})</i>`, 'e-sys');
-        line(`████████: jajsjsjs`, 'e-msg bad');
-        line('<h2>FINAL MALO</h2><p>Eligieron mal. Uno de ustedes ya no es uno de ustedes.</p>', 'e-end', 2600);
+        line('🔋 1%', 'e-sys'); line('El celu se apagó al pie de la antena.', 'e-sys', 2000);
+        line('<small>pantalla negra. tu reflejo. la luz roja, arriba, sigue titilando.</small>', 'e-sys', 2400);
+        line(`<b>Participantes:</b><br>${CHAR_ORDER.map(c => c === tr ? `<span class="e-gray">${CHARACTERS[c].name} · últ. vez 3:33</span>` : nm(c)).join('<br>')}<br><b>████████</b>`, 'e-sys', 2400);
+        line(`${nm(tr)}: <span class="e-gray">chicos</span>`, 'e-msg bad', 2400);
+        line(`${nm(tr)}: <span class="e-gray">sigo acá</span>`, 'e-msg bad', 2000);
+        line(`<h2>FINAL AMARGO</h2><h3>SIN BATERÍA</h3><p>${CHARACTERS[tr].name} era el que más le había enseñado al Quinto. Se quedó adentro del grupo.</p>`, 'e-end', 2600);
+      } else {
+        line(`<i>${GROUP_NAME}</i>`, 'e-sys', 400);
+        line(`Escribieron: "${esc2(e.name)}"`, 'e-sys');
+        line('████████ se unió al grupo', 'e-sys', 2200);
+        line(`${nm('tahiel')}: JAJSJSJS`, 'e-msg', 2200);
+        line('📷 <small>La cámara del celu muestra a Tahiel, solo, en la reserva. No tiene el celu en la mano. No se está riendo.</small>', 'e-sys', 2600);
+        line(`${nm('tahiel')}: JAJSJSJS`, 'e-msg bad', 2400);
+        line(`<b>Participantes:</b><br>${CHAR_ORDER.map(c => nm(c)).join('<br>')}<br><b>████████</b> <i>(foto de perfil: ${CHARACTERS[e.photo || 'tahiel'].name})</i>`, 'e-sys');
+        line('<h2>FINAL MALO</h2><h3>SE UNIÓ AL GRUPO</h3><p>Eligieron mal. Ahora son cinco, y uno de los cinco escribe exactamente como Tahiel.</p>', 'e-end', 2600);
       }
-      line(`<div class="credits">UP IR AL POCO: 3:33<br><br>Tahiel · Maxi · Benja · Fran<br>Gregorio de Laferrere, La Matanza<br><br>Gracias por jugar.</div>`, 'e-end', 3000);
+      line(`<div class="credits">UP IR AL POCO: 3:33<br><br>Tahiel · Maxi · Benja · Fran<br>Gregorio de Laferrere, La Matanza<br><small>Los lugares son reales. Todo lo demás es ficción.</small><br><br>Gracias por jugar.</div>`, 'e-end', 3000);
       if (e.secret) {
         line('<small>escena post-créditos</small>', 'e-sys', 4000);
+        line('<small>mensaje 244</small>', 'e-sys', 1500);
         line(`<span class="e-typing">████████ está escribiendo…</span>`, 'e-sys', 1500);
-        line(`████████: <b style="color:${CHARACTERS.tahiel.color}">JAJSJSJS</b>`, 'e-msg bad', 3000);
-        line('<h2>FINAL SECRETO</h2><p>Aprendió la risa exacta de Tahiel.</p>', 'e-end', 2500);
+        line('████████: nueve meses es mucho tiempo sin hablar. no lo vuelvan a hacer', 'e-msg bad', 3200);
+        line('████████ salió del grupo', 'e-sys', 2600);
+        line('<h2>FINAL SECRETO</h2><h3>EL MENSAJE 244</h3>', 'e-end', 2500);
       }
       t += 3500; setTimeout(() => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Volver al menú'; b.onclick = () => { box.classList.remove('on'); done(); }; chat.appendChild(b); }, t);
     },

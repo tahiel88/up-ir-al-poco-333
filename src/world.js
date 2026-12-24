@@ -190,7 +190,7 @@ export class World {
   // ---------- cosas del celu ----------
   // capa 1 = sólo se ve por la cámara del celu · capa 2 = sólo a simple vista
   hidden(mesh, layer = 1) { mesh.traverse(o => o.layers.set(layer)); this.root.add(mesh); return mesh; }
-  camText(x, y, z, ry, w, h, lines, o = {}) { const m = this.sign(x, y, z, ry, w, h, lines, { bg: null, fg: '#b0101a', size: 60, bold: true, font: 'Impact, sans-serif', ...o }); m.layers.set(1); m.material.fog = false; return m; }
+  camText(x, y, z, ry, w, h, lines, o = {}) { const m = this.sign(x, y, z, ry, w, h, lines, { bg: null, fg: '#b0101a', size: 60, bold: true, font: 'Impact, sans-serif', ...o }); m.layers.set(1); m.material.fog = false; if (o.flat) m.rotation.set(-Math.PI / 2, 0, 0); return m; }
   footprints(x0, z0, x1, z1, n = 12) {
     const geo = new THREE.PlaneGeometry(0.12, 0.28), mat = new THREE.MeshBasicMaterial({ color: 0x3a0606, transparent: true, opacity: 0.85, depthWrite: false });
     const ang = Math.atan2(x1 - x0, z1 - z0);

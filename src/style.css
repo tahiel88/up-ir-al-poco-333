@@ -202,3 +202,8 @@ input, select { background: #111; color: #eee; border: 1px solid #333; padding: 
 @media (max-height: 500px) { #tbtns { grid-template-columns: repeat(4, 50px); } }
 
 #h-clock.late { color: #ff2a2a; animation: blink 1s steps(2) infinite; }
+
+#ending { transition: background 14s ease-in; }
+#ending.dawn { background: linear-gradient(#25324a 0%, #6a5a7a 45%, #e09a6a 85%, #f3c58a 100%); }
+#ending h3 { color: #ddd; letter-spacing: 3px; margin: 2px 0 6px; font-size: 15px; }
+.e-gray { color: #777 !important; filter: grayscale(1); font-style: italic; }

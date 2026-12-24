@@ -95,10 +95,10 @@ export const QUINTO_LINES = ['hola', 'estoy afuera', 'abran', 'ya llego', 'los v
 
 // Copias del capítulo 5: frase real vs frase de la copia (la pista).
 export const COPY_TELLS = {
-  tahiel: { real: 'JAJSJSJS ¿qué está pasando?', fake: 'jajaja que esta pasando', tell: 'Escribe sin tildes y se ríe distinto.' },
-  maxi: { real: 'QUIEN MANDO ESO', fake: 'quien mando eso', tell: 'Grita en minúscula.' },
-  benja: { real: '🎤 Audio (0:47) — "esperá que te grabo un audio…"', fake: 'te escribo nomas, no mando audio', tell: 'No manda audios.' },
-  fran: { real: 'literal no estoy enojado (Se editó este mensaje)', fake: 'literal no estoy enojado', tell: 'No edita los mensajes.' },
+  tahiel: { real: 'JAJSJSJS ¿qué está pasando?', fake: 'jajaja que esta pasando', hard: 'JAJSJSJS que esta pasando?', tell: 'Escribe sin tildes y se ríe distinto.' },
+  maxi: { real: 'QUIEN MANDO ESO', fake: 'quien mando eso', hard: 'QUIEN MANDO eso', tell: 'Grita en minúscula.' },
+  benja: { real: '🎤 Audio (0:47) — "esperá que te grabo un audio…"', fake: 'te escribo nomas, no mando audio', hard: '🎤 Audio (0:47)', hardSilent: true, tell: 'No manda audios.' },
+  fran: { real: 'literal no estoy enojado (Se editó este mensaje)', fake: 'literal no estoy enojado', hard: 'literal no estoy enojado', tell: 'No edita los mensajes.' },
 };
 
 // =====================================================================

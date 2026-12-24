@@ -77,7 +77,14 @@ const C4 = {
     W.hideSpot('suplentes', 12, 21, 'Esconderte en el banco de suplentes', [12, 0.6, 21]);
     W.box(12, 0.9, 21.3, 6, 1.8, 0.6, 'chapa', { collide: false });
     W.colliders.push({ x0: -70, x1: -66, z0: -60, z1: 80 }, { x0: 66, x1: 70, z0: -60, z1: 80 }, { x0: -70, x1: 70, z0: 56, z1: 60 });
-    recuerdo(W, 'reloj', 0.4, 0.3, 0.12, { label: 'Agarrar el reloj de Benja (Recuerdo)', cond: ws => ws.step >= 1 });
+    recuerdo(W, 'reloj', 0.4, 0.3, 0.12, { label: 'Agarrar el reloj de Benja (Recuerdo)', cond: ws => ws.step >= 1 && !!ws.flags.oscuro });
+    // tablero de las torres en la cabina
+    W.box(35.2, 1.3, -33.75, 0.8, 0.9, 0.12, 'metal', { collide: false });
+    W.add({ id: 'llaveTorres', kind: 'item', x: 35.2, z: -33.2, r: 1.5, label: 'Bajar la llave de las torres de luz' });
+    // el túnel parece tapiado a simple vista; por la cámara del celu se ve abierto
+    { const tap = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 0.25), W.M.ladrillo); tap.position.set(-7, 1.3, 23); W.root.add(tap); W.camPassage(-8.5, 22.85, -5.5, 23.15, tap); }
+    W.camText(-7, 1.7, 22.3, 0, 1.8, 0.45, 'POR ACÁ', { fg: '#ff3030' });
+    W.zone({ id: 'duchas', x0: -14, x1: -11.5, z0: 26, z1: 34 });
     W.zone({ id: 'adentro', x0: -32, x1: 32, z0: -22, z1: 22 });
     W.zone({ id: 'centro', x0: -3, x1: 3, z0: -3, z1: 3 });
     W.zone({ id: 'tunel', x0: -8.5, x1: -5.5, z0: 22, z1: 26 });
@@ -91,28 +98,46 @@ const C4 = {
   },
   steps: [
     { obj: 'Entren al estadio de Deportivo Laferrere', pin: [0, 36] },
-    { obj: 'En el círculo central brilla algo. Agarren el reloj de Benja', pin: [0, 0] },
-    { obj: 'Escapen por el túnel de los vestuarios', pin: [-7, 23] },
+    { obj: 'El reloj de Benja sólo aparece a oscuras: uno baja la llave de las torres en la cabina y otro espera en el círculo central', pin: [0, 0] },
+    { obj: 'Escapen por el túnel de los vestuarios. Parece tapiado: mirenlo con la cámara del celu (C) y crucen así', pin: [-7, 23] },
     { obj: 'Salgan por la puerta del vestuario y huyan a la calle', pin: [0, 42] },
   ],
   onStart(D) {
     D.after(2, () => D.say('benja', 'el estadio de Lafe, genio. ¿Qué hacemos acá?'));
     D.after(4, () => D.say('maxi', 'ODIO EL FÚTBOL DE NOCHE'));
+    D.every(4, () => D.sfx('drip', { x: -13.4, z: 29, n: 4 }));
+    // las torres se prenden y se apagan solas cuando nadie las toca
+    D.every(7, () => { if (!D.ws.flags.oscuro && D.ws.step !== 1 && Math.random() < 0.6) { D.ev({ k: 'towers', on: true }); D.after(0.6 + Math.random(), () => !D.ws.flags.oscuro && D.ev({ k: 'towers', on: false })); } });
   },
   onStep(D, s) {
     if (s === 1) { D.ev({ k: 'towers', on: true }); D.say('tahiel', '¿quién prendió las torres?'); }
-    if (s === 2) { D.ev({ k: 'towers', on: false }); D.after(1.5, () => D.enemyOn(30, 0, 'chase')); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
+    if (s === 2) { D.flag('oscuro', false); D.ev({ k: 'towers', on: false }); D.toast('Algo sale corriendo desde el arco.'); D.after(1.5, () => D.chase(29, 0)); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
     if (s === 3) { D.flag('vestuario', true); D.door('pVestuario', true); }
   },
-  onRecuerdo(D) { if (D.ws.step === 1) D.setStep(2); },
+  onRecuerdo(D) { D.after(1, () => D.say('benja', 'mi reloj, genio. Lo perdí hace meses')); if (D.ws.step === 1) D.setStep(2); },
   onEv(G, e) { if (e.k === 'towers') G.world.towers.forEach(l => { l.broken = !e.on; }); },
   onAct(D, it, by) {
+    if (it.id === 'llaveTorres') {
+      if (D.ws.step !== 1) { D.toast('La llave está trabada. Arriba dice "3:33".', by); return true; }
+      if (D.ws.flags.oscuro) return true;
+      D.flag('oscuro', true); D.ev({ k: 'towers', on: false }); D.sfx('door', { x: 35, z: -33 }); D.need(null);
+      D.toast('Se apagaron las torres. Tienen 15 segundos: el reloj brilla en el círculo central.');
+      if (once(D, 'hinchada')) { D.sfx('crowd', { dur: 5 }); D.scare(by, { kind: 'hinchada', fake: true, delay: 5.1, pre: 'Desde las tribunas vacías canta una hinchada…' }); }
+      D.after(15, () => { if (D.ws.step === 1) { D.flag('oscuro', false); D.ev({ k: 'towers', on: true }); D.toast('Las torres se volvieron a prender solas.'); } });
+      return true;
+    }
     if (it.id === 'cadena') { D.take('cadena'); D.flag('porton', true); D.door('porton', true); D.sfx('door', { x: 0, z: 36 }); D.toast('La cadena estaba floja. El portón se abre solo el resto del camino.'); return true; }
     return false;
   },
-  onZone(D, id) {
+  onZone(D, id, by) {
     if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
-    if (id === 'centro' && D.ws.step === 1 && once(D, 'centro')) D.say('benja', 'ese es mi reloj, genio. Lo perdí hace meses');
+    if (id === 'centro' && D.ws.step === 1 && once(D, 'centro')) D.say('benja', 'acá hay algo que brilla… pero sólo se ve a oscuras, genio');
+    if (id === 'centro' && D.ws.step === 1 && !D.ws.flags.oscuro && D.time > (D.ws.flags.needT || 0)) {
+      D.ws.flags.needT = D.time + 20; const ai = D.nearestAI(35.2, -33.2);
+      if (ai) { D.need({ x: 35.2, z: -33.2, ai, act: 'llaveTorres' }); D.say(ai, 'voy a la cabina y bajo la llave'); }
+      else D.toast('Alguien tiene que bajar la llave de las torres en la cabina.', by);
+    }
+    if (id === 'duchas' && once(D, 'duchas')) D.scare(by, { kind: 'duchas', delay: 2, pre: 'Las duchas gotean… y en una, abajo del agua, hay alguien parado de espaldas.' });
     if (id === 'tunel' && D.ws.step === 2) D.setStep(3);
     if (id === 'salida' && D.ws.step === 3) D.end();
   },

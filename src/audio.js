@@ -136,6 +136,35 @@ export const Audio = {
       o.connect(f); f.connect(g); g.connect(this.spatial(x, z, 120)); o.start(t); o.stop(t + 0.25);
     }
   },
+  howl(x, z) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(380, t); o.frequency.linearRampToValueAtTime(620, t + 0.8); o.frequency.linearRampToValueAtTime(560, t + 2.2); o.frequency.linearRampToValueAtTime(300, t + 3);
+    const v = ctx.createOscillator(), vg = ctx.createGain(); v.frequency.value = 5; vg.gain.value = 12; v.connect(vg); vg.connect(o.frequency);
+    const g = ctx.createGain(); this.env(g, t, 0.4, 0.18, 3); o.connect(g); g.connect(this.spatial(x, z, 140)); o.start(t); v.start(t); o.stop(t + 3.1); v.stop(t + 3.1);
+  },
+  drip(x, z, n = 6) { for (let i = 0; i < n; i++) { const d = i * (0.5 + Math.random() * 0.4); this.tone(1400 + Math.random() * 500, 0.06, 'sine', 0.12, x, z, d); } },
+  // hinchada fantasma: muchas voces graves con un canto que se corta de golpe
+  crowd(dur = 5) {
+    if (!ctx) return;
+    const t = ctx.currentTime, n = this.noise(true), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 500; bp.Q.value = 0.7;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 1.2); g.gain.setValueAtTime(0.5, t + dur); g.gain.setValueAtTime(0.0001, t + dur + 0.02);
+    n.connect(bp); bp.connect(g); g.connect(sfx); n.start(t); n.stop(t + dur + 0.1);
+    for (let i = 0; i < dur * 2; i++) { const f = [220, 247, 262, 247][i % 4]; for (const k of [1, 1.01, 0.5]) this.tone(f * k, 0.42, 'sawtooth', 0.035, undefined, undefined, 0.6 + i * 0.5); }
+  },
+  truck(x, z) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 55;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 1.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+    o.connect(lp); lp.connect(g); g.connect(this.spatial(x, z, 80, 1.2)); o.start(t); o.stop(t + 3.5);
+  },
+  // cumbia bajita de un vecino: bajo y güiro
+  cumbia(x, z, dur = 8) {
+    if (!ctx) return;
+    const bass = [98, 98, 131, 123], st = 0.4;
+    for (let i = 0; i < dur / st; i++) { this.tone(bass[(i >> 1) % 4], 0.22, 'triangle', 0.09, x, z, i * st); if (i % 2) this.burst(0.12, 'highpass', 5000, 0.05, x, z, i * st + 0.2); }
+  },
   dogYelp(x, z) { this.tone(900, 0.35, 'sawtooth', 0.2, x, z); },
   train(x, z, dur = 9) {
     if (!ctx) return;

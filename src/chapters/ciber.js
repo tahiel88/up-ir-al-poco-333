@@ -49,7 +49,10 @@ const C3 = {
     W.lamp(2, 2, { indoor: true, h: 2.6, color: 0xffeecc, flicker: true, range: 4, power: 0.5 });
     [[18.5, 13], [12, 4], [6, 12.8], [3, 1.5], [16, 4.5], [25, 20], [-5, 18]].forEach(([x, z], i) => W.note(15 + i, x, z));
     recuerdo(W, 'joystick', 7.7, 8.6, 0.86, { label: 'Agarrar el joystick de Maxi (Recuerdo)' });
-    W.add({ id: 'asistente', kind: 'look', x: 5.1, z: 6.8, r: 1.4, label: 'Mirar la PC (sesión abierta)', text: 'Un chat con el asistente de IA. Arriba dice: "243 mensajes". Son todos del grupo: audios transcriptos, risas, gritos, ediciones. El último no lo mandó nadie: "gracias por enseñarme a ser ustedes".' });
+    W.add({ id: 'asistente', kind: 'look', host: true, x: 5.1, z: 6.8, r: 1.4, label: 'Mirar la PC (sesión abierta)', text: 'Un chat con el asistente de IA. Arriba dice: "243 mensajes". Son todos del grupo: audios transcriptos, risas, gritos, ediciones. El último no lo mandó nadie: "gracias por enseñarme a ser ustedes".' });
+    W.sign(10.3, 1.1, 8.6 - 0.15, 0, 0.55, 0.38, ['MAPA', '📍 km 25'], { bg: '#e8e4d8', fg: '#c11', size: 18, w: 128, h: 96 });
+    W.add({ id: 'mapaPC', kind: 'look', host: true, x: 10.3, z: 9.3, r: 1.4, label: 'Mirar el mapa abierto en la PC', text: 'Un mapa abierto: Reserva Natural de Laferrere, Ruta 3 km 25. Hay un pin rojo sobre una antena que no figura en ningún otro lado. El pin se llama "acá nací".' });
+    W.add({ id: 'webcam', kind: 'look', host: true, x: 2.5, z: 11.9, r: 1.4, label: 'La webcam de esta PC está prendida', text: 'En la pantalla te ves vos, de espaldas, desde atrás tuyo.' });
     W.zone({ id: 'adentro', x0: 1, x1: 19, z0: 1, z1: 13 });
     W.zone({ id: 'ventana', x0: 0, x1: 2.5, z0: 6.5, z1: 9.5 });
     W.zone({ id: 'salida', x0: 20.3, x1: 26, z0: 7, z1: 13, all: true });
@@ -80,7 +83,7 @@ const C3 = {
       D.ws.flags.fuses = 0;
     }
     if (s === 3) D.say('fran', 'literal volvió la luz');
-    if (s === 4) { D.msg({ as: 'sys', text: '🔊 Discord: ████████ se unió a la llamada' }); D.sfx('static', { v: 0.8 }); D.enemy.aggro = 1.3; D.enemy.speedMul = 1; D.enemy.state = 'chase'; D.enemy.target = D.randomHuman() || 'tahiel'; }
+    if (s === 4) { D.msg({ as: 'sys', text: '🔊 Discord: ████████ se unió a la llamada' }); D.sfx('static', { v: 0.8 }); D.enemy.aggro = 1.3; D.enemy.speedMul = 1; D.enemy.state = 'chase'; D.enemy.target = D.target() || 'tahiel'; }
   },
   onAct(D, it, by) {
     if (it.id.startsWith('fus') && it.id !== 'fusibles') {
@@ -103,6 +106,21 @@ const C3 = {
       if (D.ws.step <= 3) { ['fus1', 'fus2', 'fus3'].forEach(f => delete D.ws.taken[f]); D.ws.flags.fuses = 0; D.flag('luz', false); D.ev({ k: 'lights', on: false }); D.setStep(1); }
       return true;
     }
+    if (it.id === 'asistente') {
+      D.toast(it.text, by);
+      if (once(D, 'asist')) D.after(2, () => D.choice('c3_asistente', 'La sesión con el asistente sigue abierta. ¿Le escriben algo?', [{ id: 'perdon', text: 'perdón por usarte de chat del grupo' }, { id: 'quien', text: '¿qué querés de nosotros?' }, { id: 'nada', text: '(cerrar la sesión)' }], { to: by }));
+      return true;
+    }
+    if (it.id === 'mapaPC') {
+      D.toast(it.text, by);
+      if (once(D, 'mapa')) { D.flag('mapaAntena', true); D.after(1.5, () => D.say('benja', 'Ruta 3 km 25. Ahí hay un aeródromo viejo, genio')); D.after(3, () => D.msg({ as: 'grupo', text: 'ahí los espero', time: '3:33', distorted: true })); }
+      return true;
+    }
+    if (it.id === 'webcam') {
+      if (once(D, 'webcam_' + by)) D.scare(by, { kind: 'webcam', delay: 1.6, pre: it.text });
+      else D.toast('La webcam ahora muestra la silla vacía.', by);
+      return true;
+    }
     if (it.id === 'servidor') { D.flag('servidor', true); D.door('fondo', true); D.setStep(4); return true; }
     return false;
   },
@@ -110,6 +128,12 @@ const C3 = {
     if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
     if (id === 'ventana' && D.ws.step >= 1 && once(D, 'ventana')) D.scare(by, { kind: 'ventana' });
     if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'joystick', by, 'Falta el joystick de Maxi: está en una de las PC. Es un Recuerdo.')) D.end();
+  },
+  onChoice(D, id, opt) {
+    if (id !== 'c3_asistente') return;
+    if (opt === 'perdon') D.after(2, () => D.msg({ as: 'grupo', text: 'nadie me había pedido perdón', time: '3:33', distorted: true }));
+    if (opt === 'quien') D.after(2, () => D.msg({ as: 'grupo', text: 'un lugar en el grupo', time: '3:33', distorted: true }));
+    if (opt === 'nada') D.after(2, () => D.msg({ as: 'grupo', text: 'no me dejen en visto', time: '3:33', distorted: true }));
   },
   onRecuerdo(D) { D.after(1, () => D.say('maxi', 'ESE JOYSTICK ES MÍO, BURRO. ¿QUIÉN LO TRAJO?')); },
   onLights(W, on) { W.lamps.forEach(l => { if (l.indoor && l.x > 3) { l.broken = !on; l.on = on; } }); },

@@ -88,6 +88,10 @@ const C2 = {
     // semáforos que titilan en amarillo
     W.semaforos = [];
     for (const [x, z] of [[55.6, 6.5], [70.4, -6.5]]) { W.cyl(x, 1.6, z, 0.06, 3.2, 'metal', { collide: true }); W.box(x, 3.4, z, 0.3, 0.7, 0.3, 'negro', { collide: false }); W.semaforos.push(W.lamp(x, z, { indoor: true, h: 3.45, color: 0xffb000, range: 6, power: 0.7, flicker: true })); }
+    // botón del semáforo peatonal: mientras alguien lo aprieta (o 5 s después), los camiones frenan
+    W.cyl(55.3, 0.6, -3, 0.05, 1.2, 'metal', { collide: true }); W.box(55.3, 1.25, -3, 0.18, 0.28, 0.14, 'amarillo', { collide: false });
+    W.add({ id: 'pulsador', kind: 'item', x: 55, z: -3, r: 1.6, label: 'Apretar el botón del semáforo peatonal (alguien tiene que quedarse)' });
+    W.add({ id: 'bondi', kind: 'item', x: 20, z: 4.3, r: 2.4, label: 'Subirte al 333 (no lo maneja nadie)', cond: ws => !!ws.flags.bondi });
     // el cíber, del otro lado de la ruta
     W.house(78, 0, 12, 8, { ry: -PI / 2, open: true, mat: 'revoqueR' });
     W.sign(73.9, 3.4, 0, -PI / 2, 5, 0.6, 'CIBER "EL PIBE"', { bg: '#101830', fg: '#6cf', size: 40, w: 512, h: 64 });
@@ -129,7 +133,7 @@ const C2 = {
     { obj: 'Crucen la Ruta 21: el cíber está del otro lado', pin: [72, 0] },
   ],
   onStart(D) {
-    D.flag('noflash', false);
+    D.flag('noflash', false); C2.onStart2(D);
     D.after(2, () => D.say('benja', 'te mando la ubicación del kiosco, jijo'));
     D.after(4, () => D.sfx('dog', { x: -10, z: -50 }));
     D.every(9, () => { if (D.brain.state === 'off' || D.quintoMinDist() > 30) D.sfx('dog', { x: (Math.random() - 0.5) * 120, z: (Math.random() - 0.5) * 120 }); });
@@ -145,17 +149,76 @@ const C2 = {
     }
     if (s === 3) {
       D.say('maxi', 'AMIGO ODIO ESTE BARRIO, VAMOS AL CÍBER');
+      D.after(4, () => D.choice('c2_cruce', 'Los camiones de la Ruta 21 no frenan. En la parada está el 333 con el cartel "3:33". ¿Cómo cruzan?', [{ id: 'ruta', text: 'crucemos la ruta con el semáforo' }, { id: 'bondi', text: 'subámonos al 333' }], { timeout: 25 }));
+      D.after(16, () => D.chase(-40, 0));
       D.after(3, () => D.msg({ as: 'grupo', text: 'los espero en el cíber', time: '3:33', distorted: true }));
     }
   },
+  // camiones sin conductor, con las luces altas: el anfitrión los simula y avisa a todos
+  onStart2(D) {
+    C2.trucks = []; C2.nextTruck = 0; C2.presser = null;
+    D.every(0.1, () => {
+      const now = D.time, f = D.ws.flags;
+      if (f.cruce && now > f.cruceHold && !C2.holding(D)) { D.flag('cruce', false); D.ev({ k: 'cruce', on: false }); }
+      if (!f.cruce && now > (C2.nextTruck || 4)) {
+        C2.nextTruck = now + 2.2 + Math.random() * 2.4; const dir = Math.random() < 0.5 ? 1 : -1, x = dir > 0 ? 58 + Math.random() * 3 : 65 + Math.random() * 3;
+        C2.trucks.push({ x, dir, t0: now }); D.ev({ k: 'truck', x, dir });
+      }
+      C2.trucks = C2.trucks.filter(t => now - t.t0 < 5.5);
+      for (const t of C2.trucks) {
+        const z = t.dir * (-70 + (now - t.t0) * 26);
+        for (const c of Object.keys(D.players)) {
+          const p = D.players[c]; if (p.ghost || Math.abs(p.x - t.x) > 1.9 || Math.abs(p.z - z) > 4) continue;
+          if (D.time < (D.ws.flags['hit' + c] || 0)) continue; D.ws.flags['hit' + c] = D.time + 3;
+          D.tp(c, 54, p.z); D.ev({ k: 'sanity', to: c, v: 20 }); D.toast('Un camión pasó rozándote con las luces altas. No había nadie manejando.', c); D.sfx('truck', { x: t.x, z });
+        }
+      }
+    });
+  },
+  holding(D) { const p = D.players[C2.presser]; return p && !p.ghost && Math.hypot(p.x - 55, p.z + 3) < 2.5; },
+  onChoice(D, id, opt) {
+    if (id !== 'c2_cruce') return;
+    if (opt === 'bondi') { D.flag('bondi', true); D.ev({ k: 'bondi', on: true }); D.say('benja', 'jijo, ¿el 333? ese ramal no existe, genio'); }
+    else D.say('fran', 'literal alguien tiene que quedarse apretando el botón');
+  },
+  onEv(G, e) {
+    const W = G.world;
+    if (e.k === 'truck') {
+      const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.2, 9), W.M.chapa); body.position.y = 1.9; g.add(body);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.4, 2), W.M.rojo); cab.position.set(0, 1.5, 5.4 * e.dir); g.add(cab);
+      const hm = new THREE.MeshBasicMaterial({ color: 0xffffee }), beam = new THREE.MeshBasicMaterial({ color: 0xfff4cc, transparent: true, opacity: 0.03, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      for (const sx of [-0.8, 0.8]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), hm); h.position.set(sx, 1, 6.45 * e.dir); g.add(h); }
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(3.5, 22, 12, 1, true), beam); cone.rotation.x = e.dir > 0 ? -PI / 2 : PI / 2; cone.position.set(0, 1.2, 6.45 * e.dir + 11 * e.dir); g.add(cone);
+      g.position.set(e.x, 0, -70 * e.dir); W.root.add(g); let t = 0;
+      if (Math.abs(G.me.x - e.x) < 30) G.playSfx({ name: 'truck', x: e.x, z: G.me.z });
+      G.fx.push({ update(dt) { t += dt; g.position.z = e.dir * (-70 + t * 26); if (t > 5.5) { W.root.remove(g); return false; } } });
+    }
+    if (e.k === 'cruce') W.semaforos?.forEach(l => { const c = e.on ? 0xff2020 : 0xffb000; l.color.setHex(c); l.bulb.material.color.setHex(c); l.flicker = !e.on; });
+    if (e.k === 'bondi') {
+      const b = W.bus; if (!b) return; b.visible = true; let t = 0;
+      W.busSign = W.busSign || (() => { const s = W.sign(0, 2.7, 0, 0, 2, 0.5, '333 · 3:33', { bg: '#000', fg: '#ff9000', size: 40, w: 256, h: 64 }); W.root.remove(s); s.position.set(5.6, 2.6, 0); s.rotation.y = PI / 2; b.add(s); return s; })();
+      G.fx.push({ update(dt) { t += dt; b.position.set(Math.min(14, -75 + t * 22), 0, 2.5); return t < 5; } });
+    }
+  },
   onAct(D, it, by, extra) {
+    if (it.id === 'pulsador') {
+      C2.presser = by; D.flag('cruceHold', D.time + 5); if (!D.ws.flags.cruce) { D.flag('cruce', true); D.ev({ k: 'cruce', on: true }); D.sfx('locked', { x: 55, z: -3 }); }
+      D.toast('El semáforo se pone en rojo. Los camiones frenan mientras te quedes acá (y 5 s más). ¡Que crucen los demás!', by);
+      const ai = D.nearestAI(55, -3); if (ai && ai !== by) D.say(ai, 'dale, cruzo');
+      return true;
+    }
+    if (it.id === 'bondi') {
+      if (once(D, 'bondiScare')) D.scare(by, { kind: 'bondi', delay: 0.6, pre: 'Subís. Todos los asientos están ocupados por la misma persona.' });
+      D.after(2.2, () => { D.tp(by, 72, 1.5 + Math.random()); D.toast('El 333 te dejó del otro lado de la ruta. No paró en ninguna otra parada.', by); });
+      return true;
+    }
     if (it.id === 'persiana') { if (once(D, 'persiana')) { D.scare(by, { kind: 'persiana', fake: true }); D.door('persiana', true); D.after(1, () => D.setStep(2)); } return true; }
     if (it.id === 'tvBar') { D.ev({ k: 'tvbar' }); D.toast(it.text, by); D.after(1.5, () => D.say('benja', '17 ahora 💀', { force: true, x: 14, z: -10 })); return true; }
     return false;
   },
   onZone(D, id, by) {
     if (id === 'kiosco' && D.ws.step === 0) D.setStep(1);
-    if (id === 'plaza' && D.ws.step === 2) D.setStep(3);
+    if (id === 'plaza' && D.ws.step === 2) { D.setStep(3); if (once(D, 'hamaca')) D.scare(by, { kind: 'hamaca', delay: 2.2, pre: 'Las hamacas se mueven solas. Las dos. Al mismo ritmo.' }); }
     if (id === 'parada' && once(D, 'parada')) { D.ev({ k: 'bus' }); D.sfx('bus'); }
     if (id === 'ruta' && D.ws.step === 3 && once(D, 'ruta')) D.sfx('bus');
     if (id === 'ciber' && D.ws.step === 3) D.end();
