@@ -28,7 +28,7 @@ const C6 = {
     for (let x = -88; x < 88; x += 4) { if (Math.abs(x) < 3) continue; W.cyl(x, 0.7, 74, 0.06, 1.4, 'madera'); }
     W.box(-45.5, 1.1, 74, 85, 0.02, 0.02, 'metal', { collide: false }); W.box(45.5, 1.1, 74, 85, 0.02, 0.02, 'metal', { collide: false });
     W.colliders.push({ x0: -90, x1: -2, z0: 73.9, z1: 74.1, low: true }, { x0: 2, x1: 90, z0: 73.9, z1: 74.1, low: true });
-    W.door('tranquera', 0, 74, 4, 'x', { mat: 'madera', label: 'Abrir la tranquera' });
+    W.door('tranquera', 0, 74, 4, 'x', { type: 'tranquera', label: 'Abrir la tranquera' });
     // senderos de tierra
     W.floor(-1.5, -60, 1.5, 74, 'tierra', 'tierra', 0.004);
     W.floor(-40, 30, 40, 33, 'tierra', 'tierra', 0.004);

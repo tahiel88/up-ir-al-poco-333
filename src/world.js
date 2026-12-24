@@ -1,6 +1,7 @@
 // world.js — constructor de escenarios: pisos, paredes, casas, faroles, carteles, puertas, interactivos.
 // La geometría estática se fusiona por "chunks" de 24 m y por material: pocas draw calls + LOD por distancia.
 import * as THREE from 'three';
+import { makeDoor } from './doors.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { noiseTex, textTex } from './util.js';
 
@@ -176,16 +177,7 @@ export class World {
   }
 
   // Puerta interactiva. axis 'x' = la puerta cubre a lo largo de X.
-  door(id, x, z, w, axis = 'x', o = {}) {
-    const pivot = new THREE.Group(); pivot.position.set(axis === 'x' ? x - w / 2 : x, 0, axis === 'x' ? z : z - w / 2);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? w : 0.08, 2.15, axis === 'x' ? 0.08 : w), typeof o.mat === 'string' ? this.M[o.mat] : (o.mat || this.M.madera));
-    leaf.position.set(axis === 'x' ? w / 2 : 0, 1.075, axis === 'x' ? 0 : w / 2); pivot.add(leaf); this.root.add(pivot);
-    const col = axis === 'x' ? { x0: x - w / 2, x1: x + w / 2, z0: z - 0.08, z1: z + 0.08, door: id } : { x0: x - 0.08, x1: x + 0.08, z0: z - w / 2, z1: z + w / 2, door: id };
-    this.colliders.push(col);
-    this.doors[id] = { pivot, col, open: false, target: 0 };
-    this.inter.push({ id, kind: 'door', x, z, r: 1.6, label: o.label || 'Abrir puerta', locked: o.locked, lockedMsg: o.lockedMsg, cond: o.cond });
-  }
-  setDoor(id, open) { const d = this.doors[id]; if (!d) return; d.open = open; d.col.off = open; d.target = open ? -Math.PI / 2 * 0.92 : 0; }
+  door(id, x, z, w, axis = 'x', o = {}) { return makeDoor(this, id, x, z, w, axis, o); }
 
   // ---------- cosas del celu ----------
   // capa 1 = sólo se ve por la cámara del celu · capa 2 = sólo a simple vista

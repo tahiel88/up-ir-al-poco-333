@@ -17,6 +17,7 @@ const C3 = {
     W.sign(10, 3.3, 14.12, 0, 4, 0.6, 'CIBER "EL PIBE" — PS4 · PC · IMPRESIONES', { bg: '#101830', fg: '#6cf', size: 26, w: 512, h: 64 });
     W.door('fondo', 20, 10, 1.2, 'z', { locked: 'servidor', lockedMsg: 'La puerta del fondo no abre. Arriba dice "REINICIAR SERVIDOR".', label: 'Puerta del fondo' });
     W.box(-0.12, 1.5, 8, 0.05, 1, 2, 'vidrio', { collide: false }); // ventana
+    W.door('ventanaCiber', 0.08, 8, 1.9, 'z', { type: 'ventana', h: 0.95, y0: 1.02, thick: 0.04, inter: false });
     // filas de PCs
     const pcTex = ['DISCORD', 'APEX', 'FIFA', 'CS', 'ERROR', 'hola'];
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
@@ -126,7 +127,7 @@ const C3 = {
   },
   onZone(D, id, by) {
     if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
-    if (id === 'ventana' && D.ws.step >= 1 && once(D, 'ventana')) D.scare(by, { kind: 'ventana' });
+    if (id === 'ventana' && D.ws.step >= 1 && once(D, 'ventana')) { D.door('ventanaCiber', 0.35); D.after(2.6, () => { D.scare(by, { kind: 'ventana' }); D.door('ventanaCiber', 0, null, { fast: true }); }); }
     if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'joystick', by, 'Falta el joystick de Maxi: está en una de las PC. Es un Recuerdo.')) D.end();
   },
   onChoice(D, id, opt) {

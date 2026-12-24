@@ -30,7 +30,7 @@ const C4 = {
     W.wall(-46, -40, -46, 36, 'revoqueV', 4); W.wall(46, -40, 46, 36, 'revoqueV', 4);
     W.sign(-14, 2.4, 36.12, 0, 9, 1.2, 'DEPORTIVO LAFERRERE', { bg: null, fg: '#1a5fb4', size: 70, bold: true, font: 'Impact, sans-serif', w: 1024, h: 128 });
     W.sign(14, 2.2, 36.12, 0, 5, 1, ['LAFE', 'CORAZÓN'], { bg: null, fg: '#ddd', size: 44, bold: true, font: 'Impact, sans-serif', w: 512, h: 128, rot: -0.05 });
-    W.door('porton', 0, 36, 4, 'x', { mat: 'chapa', label: 'Portón del estadio', locked: 'porton', lockedMsg: 'El portón tiene una cadena. Del otro lado se escucha una hinchada… y se corta.' });
+    W.door('porton', 0, 36, 4, 'x', { type: 'porton', label: 'Portón del estadio', locked: 'porton', lockedMsg: 'El portón tiene una cadena. Del otro lado se escucha una hinchada… y se corta.' });
     W.add({ id: 'cadena', kind: 'item', x: 1.6, z: 37, r: 1.6, label: 'Forzar la cadena del portón' });
     // cancha
     W.floor(-30, -20, 30, 20, 'pasto', 'pasto', 0.012);

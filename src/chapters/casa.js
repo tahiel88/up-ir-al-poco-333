@@ -25,10 +25,10 @@ const C1 = {
     W.box(8, 1.5, -0.12, 16, 3, 0.05, 'revoque', { collide: false });
     // puertas
     W.door('puerta', 4, 0, 1, 'x', { locked: 'nunca', lockedMsg: 'No abras. Golpean del otro lado.', label: 'Puerta de calle' });
-    W.door('puertaBano', 2, 9, 1, 'x', { label: 'Puerta del baño' });
+    W.door('puertaBano', 2, 9, 1, 'x', { type: 'bano', inside: 1, label: 'Puerta del baño' });
     W.door('puertaPieza', 7, 9, 1, 'x', { label: 'Puerta de la pieza' });
     W.door('puertaPatio', 13, 12, 1, 'x', { locked: 'llaves', lockedMsg: 'Cerrada con llave. Las llaves tienen que estar en algún lado.', label: 'Puerta al patio' });
-    W.door('porton', 8, 22, 2.4, 'x', { locked: 'trabas', lockedMsg: 'El portón tiene dos trabas. Hay que levantarlas a la vez.', mat: 'chapa', label: 'Portón de chapa' });
+    W.door('porton', 8, 22, 2.4, 'x', { locked: 'trabas', lockedMsg: 'El portón tiene dos trabas. Hay que levantarlas a la vez.', type: 'porton', label: 'Portón de chapa' });
     // living: sillón, tele con la Play en pausa, colchones en el piso (se quedaron a dormir)
     W.box(1, 0.4, 3.5, 1, 0.8, 3, 'tela');
     W.box(7.5, 0.5, 3.5, 0.5, 1, 2, 'madera');
@@ -36,8 +36,10 @@ const C1 = {
     W.box(3.5, 0.08, 5.5, 2, 0.16, 1.4, 'colchon', { collide: false }); W.box(5.5, 0.08, 5.8, 2, 0.16, 1.4, 'colchon', { collide: false });
     W.box(4, 0.25, 3, 1.2, 0.5, 0.7, 'madera', { low: true });
     // cocina
-    const fr = W.box(15.5, 0.95, 1.2, 0.8, 1.9, 0.8, 'blanco');
-    W.sign(15.08, 1.4, 1.2, -PI / 2, 0.35, 0.25, ['Mi top 3:', 'Rumba', 'Surtidas', 'Block'], { bg: '#f5f0d0', fg: '#222', w: 128, h: 128, size: 20 });
+    const fr = W.box(15.55, 0.95, 1.2, 0.7, 1.9, 0.8, 'blanco');
+    W.door('puertaHeladera', 15.17, 1.2, 0.78, 'z', { type: 'heladera', side: -1, h: 1.86, y0: 0.02, thick: 0.06, inter: false });
+    W.door('cajonCocina', 13.6, 0.68, 0.5, 'x', { type: 'cajon', side: 1, h: 0.16, y0: 0.7, thick: 0.4, inter: false });
+    { const iman = W.sign(15.1, 1.4, 1.2, -PI / 2, 0.35, 0.25, ['Mi top 3:', 'Rumba', 'Surtidas', 'Block'], { bg: '#f5f0d0', fg: '#222', w: 128, h: 128, size: 20 }); const hg = W.doors.puertaHeladera.groups[0].g; W.root.updateMatrixWorld(true); hg.attach(iman); } // el imán viaja con la puerta
     W.box(12, 0.45, 0.4, 6, 0.9, 0.7, 'madera'); // mesada
     W.box(12, 0.4, 4, 2, 0.8, 1.2, 'madera', { low: true }); // mesa
     W.box(11.6, 0.86, 4, 0.25, 0.12, 0.15, 'rojo', { collide: false }); // papitas picantes
@@ -47,7 +49,9 @@ const C1 = {
     const mirror = W.sign(3.3, 1.6, 11.88, PI, 0.6, 0.8, ' ', { bg: '#1a2328' });
     // pieza de Tahiel
     W.box(8.8, 0.25, 10.5, 1.4, 0.5, 2.1, 'colchon', { low: true });
-    W.box(4.5, 1.1, 11.4, 0.8, 2.2, 1.0, 'madera'); // placard
+    W.box(4.45, 1.1, 11.4, 0.7, 2.2, 1.0, 'madera'); // placard de dos hojas
+    W.door('placard', 4.84, 11.4, 0.96, 'z', { type: 'placard', side: 1, h: 2.1, y0: 0.05, label: 'Abrir el placard', face: 0.6 });
+    W.add({ id: 'placardAdentro', kind: 'look', x: 5.2, z: 11.4, r: 1.2, label: 'Mirar adentro del placard', text: 'Camperas, la mochila del colegio y, atrás de todo, una caja de zapatillas con fotos del grupo. En todas hay un espacio vacío, como si faltara alguien.', cond: ws => !!ws?.doors?.placard });
     W.box(9.6, 0.3, 9.4, 0.5, 0.6, 0.5, 'madera', { low: true }); // mesita de luz
     const lint = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.25, 6), new THREE.MeshBasicMaterial({ color: 0xbbbbbb })); lint.rotation.z = PI / 2; lint.position.set(9.6, 0.65, 9.4); W.root.add(lint);
     W.sign(6.5, 1.6, 11.88, PI, 0.9, 0.6, ['GRUPO', 'up ir al poco', '🆙'], { bg: '#0f0f0f', fg: '#5f5', size: 20 });
@@ -71,7 +75,7 @@ const C1 = {
     W.enchufe('cargMesa', 9.95, 9.25, 0.62, 'el cargador de la mesa de luz');
     W.box(6.3, 0.4, 11.5, 1.3, 0.8, 0.6, 'madera', { low: true }); // escritorio
     W.enchufe('zapatilla', 6.3, 11.05, 0.12, 'la zapatilla abajo del escritorio', 5);
-    W.powerbank('pbCocina', 13.6, 0.55, 0.92, 45, 'Abrir el cajón de los cubiertos (power bank)');
+    W.powerbank('pbCocina', 13.6, 0.68, 0.8, 45, 'Abrir el cajón de los cubiertos (power bank)'); W.inter.find(i => i.id === 'pbCocina').opens = 'cajonCocina';
     W.enchufe('cargLiving', 0.25, 6.1, 0.35, 'el cargador enchufado del living');
     W.pila('pila1', 4, 3, 0.55, 'Sacarle las pilas al control remoto');
     // sólo por la cámara: la pared del living y las pisadas desde la puerta
@@ -128,7 +132,7 @@ const C1 = {
       D.after(14, () => { const h = D.randomHuman(); if (h) D.call(h, { from: 'fran', clue: 'Fran, en la videollamada, susurra: "en la pared del living hay algo escrito. Miralo con la cámara del celu."' }); });
     }
     if (s === 3) {
-      D.sfx('static', { v: 0.6 }); D.door('puerta', true); D.sfx('door', { x: 4, z: 0 });
+      D.sfx('static', { v: 0.6 }); D.door('puerta', 1, null, { fast: true });
       D.msg({ as: 'grupo', text: 'ya entré', time: '3:33', distorted: true });
       D.after(1.5, () => D.chase(4, -1.5));
       D.after(3, () => D.say('maxi', 'BURRO CORRAN'));
@@ -138,6 +142,7 @@ const C1 = {
   onAct(D, it, by) {
     if (it.id === 'linterna') { D.take('linterna'); D.flag('noflash', false); D.toast('Encontraron la linterna. F / 🔦 para prenderla. Las pilas se gastan.'); if (D.ws.step < 2) D.setStep(2); return true; }
     if (it.id === 'llaves') { D.take('llaves'); D.flag('llaves', true); D.toast('Tienen las llaves del patio.'); D.setStep(3); return true; }
+    if (it.id === 'heladera') { D.door('puertaHeladera', true, by); D.after(4.5, () => D.door('puertaHeladera', 0)); }
     if (it.id === 'heladera') { if (once(D, 'scr_hel_' + by)) D.scare(by, { kind: 'heladera', post: it.text }); else D.toast(it.text, by); return true; }
     if (it.id === 'espejo') { if (once(D, 'scr_esp_' + by)) D.scare(by, { kind: 'espejo', delay: 1.4, pre: 'Tu reflejo sonríe… tarde.' }); else D.toast('Ahora tu reflejo hace todo bien. Demasiado bien.', by); return true; }
     if (it.kind === 'lever') return D.lever(it, by, ['trabaA', 'trabaB'], () => { D.flag('trabas', true); D.door('porton', true); D.sfx('door', { x: 8, z: 22 }); D.toast('¡Se abrió el portón!'); D.setStep(4); });

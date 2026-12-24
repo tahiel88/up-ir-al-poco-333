@@ -136,6 +136,39 @@ export const Audio = {
       o.connect(f); f.connect(g); g.connect(this.spatial(x, z, 120)); o.start(t); o.stop(t + 0.25);
     }
   },
+  // ---------- puertas ----------
+  doorHandle(x, z, p = 1, kind) {
+    const f = kind === 'metal' ? 2600 : 1700;
+    this.burst(0.03, 'bandpass', f * p, 0.35, x, z, 0, 6); this.burst(0.04, 'bandpass', f * 0.7 * p, 0.3, x, z, 0.09, 6);
+  },
+  // crujido de bisagra: "stick-slip", un tren de pulsos por un filtro resonante que se desafina
+  doorCreak(x, z, p = 1, dur = 0.8, kind) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sawtooth';
+    const base = (kind === 'gate' ? 18 : kind === 'metal' ? 34 : 26) * p;
+    o.frequency.setValueAtTime(base, t);
+    for (let i = 1; i <= 6; i++) o.frequency.linearRampToValueAtTime(base * (0.7 + Math.random() * 0.8), t + dur * i / 6);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = kind === 'metal' ? 14 : 8;
+    const fc = (kind === 'metal' ? 1500 : kind === 'gate' ? 420 : 760) * p;
+    bp.frequency.setValueAtTime(fc, t); bp.frequency.linearRampToValueAtTime(fc * (1.25 + Math.random() * 0.3), t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.06);
+    g.gain.setValueAtTime(0.5, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(bp); bp.connect(g); g.connect(this.spatial(x, z, 30)); o.start(t); o.stop(t + dur + 0.05);
+  },
+  doorThud(x, z, p = 1, v = 0.5, delay = 0, kind) {
+    this.tone(70 * p, 0.22, 'sine', v, x, z, delay); this.burst(0.08, 'lowpass', 700 * p, v * 0.8, x, z, delay);
+    if (kind === 'metal') { this.tone(310 * p, 0.6, 'triangle', v * 0.25, x, z, delay); this.tone(467 * p, 0.5, 'triangle', v * 0.15, x, z, delay); }
+    if (v > 0.8) this.burst(0.35, 'bandpass', 220, v * 0.4, x, z, delay + 0.03, 1); // portazo: retumba
+  },
+  doorRattle(x, z, p = 1, kind) {
+    for (let i = 0; i < 5; i++) { const d = i * 0.07 + Math.random() * 0.02; this.burst(0.03, 'bandpass', (kind === 'metal' || kind === 'slide' ? 2400 : 1400) * p, 0.3, x, z, d, 5); }
+    this.tone(90 * p, 0.12, 'sine', 0.25, x, z, 0.05);
+  },
+  doorSlide(x, z, p = 1) { for (let i = 0; i < 9; i++) this.burst(0.05, 'bandpass', 1800 * p + Math.random() * 600, 0.18, x, z, i * 0.08, 4); this.tone(160 * p, 0.2, 'square', 0.06, x, z, 0.75); },
+  doorRoll(x, z, p = 1, up = true) { for (let i = 0; i < 14; i++) this.burst(0.025, 'bandpass', (up ? 900 + i * 40 : 1500 - i * 40) * p, 0.22, x, z, i * 0.06, 6); },
+  doorRatchet(x, z, p = 1) { for (let i = 0; i < 4; i++) this.burst(0.02, 'highpass', 3000 * p, 0.3, x, z, i * 0.12); this.tone(1200 * p, 0.05, 'square', 0.05, x, z, 0.5); },
+  doorDrawer(x, z, p = 1) { this.burst(0.4, 'bandpass', 600 * p, 0.25, x, z, 0, 2); this.burst(0.06, 'bandpass', 2400, 0.2, x, z, 0.38, 3); },
+  fridgePop(x, z) { this.burst(0.06, 'lowpass', 400, 0.4, x, z); this.tone(55, 1.2, 'sawtooth', 0.04, x, z, 0.1); },
   howl(x, z) {
     if (!ctx) return;
     const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'triangle';

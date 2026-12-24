@@ -12,6 +12,7 @@ import { PhoneUI } from './phone-ui.js';
 import { Voice } from './voice.js';
 import { Scare } from './screamer.js';
 import { Phone, clockText, CALL_COST } from './phone.js';
+import { setTarget, snapDoor, updateDoors, shakeDoor, sideAway } from './doors.js';
 import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES, RECUERDOS, RECUERDO_ORDER, STORY } from './data.js';
 import { writeSave, addToGallery, loadGallery } from './save.js';
 import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle, colFlags } from './util.js';
@@ -175,7 +176,7 @@ export class Game {
     this.hemi.intensity = cfg.ambient ?? 0.3; this.rain.visible = !!cfg.rain;
     Audio.startDrone(); if (cfg.rain) Audio.startRain(); else Audio.stopRain();
     CHAR_ORDER.forEach((id, i) => { const p = this.players[id]; const s = cfg.spawns[i]; p.x = p.tx = s[0]; p.z = p.tz = s[1]; p.ry = p.tr = s[2]; p.ghost = false; p.hidden = false; p.flash = false; setGhost(this.models[id], false); });
-    this.local.pitch = 0; this.local.hist = []; this.local.hideSpot = null;
+    this.local.pitch = 0; this.local.hist = []; this.local.hideSpot = null; this.doorsReady = false;
     if (this.phone) { this.phone.stopCharge(); this.phone.setCamQuiet(); } this.dread = 0;
     this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
     if (this.isHost) {
@@ -195,7 +196,11 @@ export class Game {
   applyWs(ws) {
     if (!this.chapter || ws.ch !== this.chapter.n) { if (!this.isHost && ws.ch) { this.loadChapter(ws.ch); } else return; }
     this.ws = ws; if (ws.story) { this.story = ws.story; PhoneUI.setRecuerdos(ws.story.rec); }
-    for (const id in this.world.doors) this.world.setDoor(id, !!ws.doors[id]);
+    for (const id in this.world.doors) {
+      const d = this.world.doors[id], v = ws.doors[id] === true ? 1 : (ws.doors[id] || 0);
+      if (!this.doorsReady) snapDoor(d, v); else { setTarget(d, v, { fast: d.nextFast }); d.nextFast = false; }
+    }
+    this.doorsReady = true;
     for (const it of this.world.inter) if (it.mesh) it.mesh.visible = !ws.taken[it.id];
     if (this.chapter.onLights && ws.flags.luz !== undefined) this.chapter.onLights(this.world, !!ws.flags.luz);
     if ((ws.clock || 0) !== (this.lastClock || 0)) { if ((ws.clock || 0) > (this.lastClock || 0)) { Audio.notif(true); this.hud.peek(`Son las ${clockText(ws.clock)}. Algo se acerca.`); } this.lastClock = ws.clock || 0; }
@@ -211,7 +216,17 @@ export class Game {
       every(s, fn) { const rep = () => { fn(); G.timers.push({ t: G.time + s, fn: rep }); }; G.timers.push({ t: G.time + s, fn: rep }); },
       flag(k, v) { G.ws.flags[k] = v; G.wsDirty = true; },
       take(id) { G.ws.taken[id] = true; G.wsDirty = true; },
-      door(id, open) { G.ws.doors[id] = open; G.wsDirty = true; },
+      // abrir hacia el lado contrario de quien empuja (by) · número = apertura exacta (0.1 = entreabierta)
+      door(id, open, by, o = {}) {
+        const d = G.world.doors[id]; if (!d) return;
+        let v = open;
+        if (open === true) { const p = G.players[by] || G.players[D.randomHuman() || G.myChar]; v = p ? sideAway(d, p.x, p.z) : 1; }
+        else if (!open) v = 0;
+        if (o.fast) G.emitEv({ k: 'doorFx', id, fast: true });
+        G.ws.doors[id] = v; G.wsDirty = true;
+      },
+      slam(id) { if (G.ws.doors[id]) D.door(id, 0, null, { fast: true }); },
+      ajar(id, by) { const d = G.world.doors[id], p = G.players[by]; if (d && !G.ws.doors[id]) D.door(id, (p ? sideAway(d, p.x, p.z) : 1) * 0.12); },
       setStep(n) { if (G.ws.step === n) return; G.ws.step = n; G.wsDirty = true; G.chapter.onStep?.(D, n); },
       need(n) { G.ws.need = n; G.wsDirty = true; },
       get story() { return G.story; },
@@ -307,9 +322,21 @@ export class Game {
       this.chapter.onRecuerdo?.(this.D, id, by); this.saveRun(); return;
     }
     if (it.kind === 'door') {
-      if (it.locked && !this.ws.flags[it.locked]) { this.D.toast(it.lockedMsg || 'Está cerrada.', by); this.D.sfx('locked', { x: it.x, z: it.z }); return; }
-      this.D.door(id, !this.ws.doors[id]); this.D.sfx('door', { x: it.x, z: it.z }); return;
+      const d = W.doors[id];
+      if (it.locked && !this.ws.flags[it.locked]) { this.D.toast(it.lockedMsg || 'Está cerrada con llave.', by); this.emitEv({ k: 'doorShake', id }); return; }
+      // baño: si la cerrás desde adentro queda trabada; desde afuera no abre
+      const inside = d && d.T.traba && sideAway(d, p.x, p.z) === -(it.inside || 1);
+      const tk = 'traba_' + id;
+      if (this.ws.flags[tk] && !this.ws.doors[id]) {
+        if (inside) { this.ws.flags[tk] = false; this.D.toast('Destrabaste la puerta.', by); this.D.door(id, true, by); }
+        else { this.D.toast('Está trabada desde adentro.', by); this.emitEv({ k: 'doorShake', id }); }
+        return;
+      }
+      if (this.ws.doors[id]) { this.D.door(id, 0); if (inside) { this.ws.flags[tk] = true; this.D.toast('Cerraste y pusiste la traba. Desde afuera no se puede abrir.', by); } }
+      else this.D.door(id, true, by);
+      return;
     }
+    if (it.opens) this.D.door(it.opens, true, by);
     if (it.kind === 'pila') { this.D.take(id); this.emitEv({ k: 'pila', to: by }); return; }
     if (it.kind === 'powerbank') { this.D.take(id); this.emitEv({ k: 'charge', to: by, v: it.v || 40 }); return; }
     if (it.kind === 'note') { this.D.take(id); this.notesRun.add(it.idx); this.emitEv({ k: 'note', idx: it.idx, by }); return; }
@@ -371,6 +398,8 @@ export class Game {
       }
       case 'call': this.incomingCall(e); break;
       case 'sanity': if (e.to === this.myChar) this.local.damageSanity(e.v || 10); break;
+      case 'doorShake': { const d = W.doors[e.id]; if (d) shakeDoor(d); break; }
+      case 'doorFx': { const d = W.doors[e.id]; if (d) d.nextFast = !!e.fast; break; }
       case 'tp': if (e.to === this.myChar) { if (me.hidden) this.unhide(); me.x = e.x; me.z = e.z; this.phone.stopCharge(); } break;
       case 'choice': PhoneUI.choice(e); if (!PhoneUI.open) this.hud.peek('Tenés que elegir qué contestar en el chat 📱'); break;
       case 'choiceDone': PhoneUI.choiceDone(e.id, e.opt, CHARACTERS[e.by]?.name || '?'); break;
@@ -432,7 +461,7 @@ export class Game {
     if (n === 'knock') Audio.knock(e.n || 3, e.x, e.z);
     else if (n === 'vibrate') Audio.vibrate();
     else if (n === 'static') Audio.staticBurst(1, e.v || 0.4);
-    else if (n === 'door') Audio.door(e.x, e.z);
+    else if (n === 'door') { if (!Object.values(this.world.doors).some(d => dist2(d.x, d.z, e.x, e.z) < 4)) Audio.door(e.x, e.z); } // las puertas animadas ya suenan solas
     else if (n === 'locked') { Audio.tone(200, 0.08, 'square', 0.1, e.x, e.z); Audio.tone(160, 0.08, 'square', 0.1, e.x, e.z, 0.1); }
     else if (n === 'dog') { if (!this.enemy.vis || this.quintoDist() > 25) Audio.dogBark(e.x, e.z, 2 + (Math.random() * 3 | 0)); }
     else if (n === 'train') Audio.train(e.x, e.z, e.dur || 9);
@@ -494,6 +523,10 @@ export class Game {
     this.updateLamps(dt);
     this.updateInteract();
     for (const f of this.world.anim) f(this.time);
+    // puertas: no atraviesan a nadie (jugadores y compañeros)
+    this.doorBodies = this.doorBodies || []; this.doorBodies.length = 0;
+    for (const id of CHAR_ORDER) { const p = id === this.myChar ? this.me : this.players[id]; if (p && !p.ghost) this.doorBodies.push(p); }
+    updateDoors(this.world, dt, this.doorBodies);
     this.fx = this.fx.filter(f => f.update(dt) !== false);
     this.updateCopies(dt);
     if (this.rain.visible) this.updateRain(dt);
@@ -549,6 +582,7 @@ export class Game {
         this.D.msg({ as: 'grupo', text: '3:40', time: '3:40', distorted: true }); this.dread = 5 * 7; this.D.sfx('static', { v: 0.6 });
       }
     }
+    this.hostDoors(dt);
     // pines falsos del Quinto en el mapa
     if (this.brain.state !== 'off' && this.time > (this.fakePinT ?? 25)) {
       this.fakePinT = this.time + 50 + Math.random() * 40; const n = this.chapterCfg.nodes[(Math.random() * this.chapterCfg.nodes.length) | 0];
@@ -562,6 +596,35 @@ export class Game {
       this.snapT = 1 / 15;
       const b = this.brain;
       this.net.broadcast({ t: 'snap', p: CHAR_ORDER.map(c => { const p = this.players[c]; return [c, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(3), (p.flash ? 1 : 0) | (p.ghost ? 2 : 0) | (p.hidden ? 4 : 0) | (p.running ? 8 : 0)]; }), e: [+b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), this.enemy.vis ? 1 : 0, b.state] });
+    }
+  }
+  // Puertas del anfitrión: el Quinto las abre cuando persigue, y a veces se entreabren o dan portazos solas.
+  hostDoors(dt) {
+    if ((this.doorT = (this.doorT || 0) - dt) > 0) return; this.doorT = 0.3;
+    const W = this.world, b = this.brain, ws = this.ws, D = this.D;
+    for (const id in W.doors) {
+      const d = W.doors[id], it = W.inter.find(i => i.id === id);
+      // el Quinto abre de un golpe la puerta que tiene adelante (salvo con llave o trabada)
+      if (b.state !== 'off' && b.visible && !ws.doors[id] && d.segs.length && dist2(b.x, b.z, d.x, d.z) < 1.9) {
+        if ((it?.locked && !ws.flags[it.locked]) || ws.flags['traba_' + id]) { if (this.time > (d.bangT || 0)) { d.bangT = this.time + 2; this.emitEv({ k: 'doorShake', id }); D.sfx('knock', { n: 2, x: d.x, z: d.z }); } }
+        else D.door(id, sideAway(d, b.x, b.z), null, { fast: b.state !== 'patrol' });
+      }
+      // portazo atrás tuyo: pasaste por una puerta abierta y ya te alejaste
+      const humans = CHAR_ORDER.filter(c => this.players[c].ctrl === 'human' && !this.players[c].ghost);
+      for (const c of humans) {
+        const p = this.players[c], dd = dist2(p.x, p.z, d.x, d.z);
+        d.near = d.near || {};
+        if (dd < 1.2) d.near[c] = this.time;
+        else if (ws.doors[id] && d.near[c] && dd > 2.6 && dd < 5 && this.time - d.near[c] < 3 && this.time > (this.slamT || 40) && !(it?.locked) && d.segs.length) {
+          d.near[c] = 0; if (Math.random() < 0.35) { this.slamT = this.time + 45 + Math.random() * 30; D.after(0.6, () => { D.slam(id); D.ev({ k: 'sanity', to: c, v: 6 }); }); }
+        }
+      }
+    }
+    // se entreabre sola unos centímetros, cerca de alguien
+    if (this.time > (this.ajarT ?? 25)) {
+      this.ajarT = this.time + 35 + Math.random() * 35;
+      const c = D.randomHuman(), p = c && this.players[c];
+      if (p) { const cand = Object.values(W.doors).filter(d => !ws.doors[d.id] && d.T.move === 'hinge' && !ws.flags['traba_' + d.id] && !(W.inter.find(i => i.id === d.id)?.locked) && dist2(p.x, p.z, d.x, d.z) > 3 && dist2(p.x, p.z, d.x, d.z) < 12); const d = cand[(Math.random() * cand.length) | 0]; if (d) D.ajar(d.id, c); }
     }
   }
   objectivePin() { const st = this.chapter.steps[this.ws?.step || 0]; return this.chapter.pinFor && this.ws ? this.chapter.pinFor(this.ws) : st?.pin; }
@@ -740,7 +803,14 @@ export class Game {
     this.focus = best;
     let label = null;
     if (me.hidden) label = 'Salir del escondite';
-    else if (best) { label = best.label; if (best.kind === 'door' && ws.doors[best.id]) label = 'Cerrar'; }
+    else if (best) {
+      label = best.label;
+      if (best.kind === 'door') {
+        const d = W.doors[best.id], inside = d?.T.traba && sideAway(d, me.x, me.z) === -(best.inside || 1);
+        if (ws.doors[best.id]) label = inside ? 'Cerrar y trabar' : 'Cerrar';
+        else if (ws.flags['traba_' + best.id]) label = inside ? 'Destrabar y abrir' : 'Está trabada';
+      }
+    }
     this.hud.prompt(label);
     // resaltado (risa de Tahiel)
     if (this.highlightT > 0) { this.highlightT -= 1 / 60; this.hud.highlights(W.inter.filter(i => !ws.taken[i.id] && (!i.cond || i.cond(ws) !== false) && dist2(i.x, i.z, me.x, me.z) < 18), this.camera); }
