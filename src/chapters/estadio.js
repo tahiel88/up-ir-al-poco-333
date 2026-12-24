@@ -2,7 +2,7 @@
 // (Osvaldo Magnasco y Rodney). El lugar es real; todo lo que pasa adentro es ficción.
 import * as THREE from 'three';
 import { textTex } from '../util.js';
-import { PI, once, street, houseRow } from './helpers.js';
+import { PI, once, street, houseRow, recuerdo } from './helpers.js';
 
 // tribuna escalonada: from (x0,z0) a (x1,z1); dir = hacia dónde sube (+1/-1 en z o x)
 export function tribuna(W, x0, x1, z0, z1, axis, steps = 7, mat = 'cordon') {
@@ -75,6 +75,7 @@ const C4 = {
     W.hideSpot('suplentes', 12, 21, 'Esconderte en el banco de suplentes', [12, 0.6, 21]);
     W.box(12, 0.9, 21.3, 6, 1.8, 0.6, 'chapa', { collide: false });
     W.colliders.push({ x0: -70, x1: -66, z0: -60, z1: 80 }, { x0: 66, x1: 70, z0: -60, z1: 80 }, { x0: -70, x1: 70, z0: 56, z1: 60 });
+    recuerdo(W, 'reloj', 0.4, 0.3, 0.12, { label: 'Agarrar el reloj de Benja (Recuerdo)', cond: ws => ws.step >= 1 });
     W.zone({ id: 'adentro', x0: -32, x1: 32, z0: -22, z1: 22 });
     W.zone({ id: 'centro', x0: -3, x1: 3, z0: -3, z1: 3 });
     W.zone({ id: 'tunel', x0: -8.5, x1: -5.5, z0: 22, z1: 26 });
@@ -88,7 +89,7 @@ const C4 = {
   },
   steps: [
     { obj: 'Entren al estadio de Deportivo Laferrere', pin: [0, 36] },
-    { obj: 'Vayan al círculo central', pin: [0, 0] },
+    { obj: 'En el círculo central brilla algo. Agarren el reloj de Benja', pin: [0, 0] },
     { obj: 'Escapen por el túnel de los vestuarios', pin: [-7, 23] },
     { obj: 'Salgan por la puerta del vestuario y huyan a la calle', pin: [0, 42] },
   ],
@@ -101,6 +102,7 @@ const C4 = {
     if (s === 2) { D.ev({ k: 'towers', on: false }); D.after(1.5, () => D.enemyOn(30, 0, 'chase')); D.after(2, () => D.say('maxi', 'BURRO CORRAN AL TÚNEL')); }
     if (s === 3) { D.flag('vestuario', true); D.door('pVestuario', true); }
   },
+  onRecuerdo(D) { if (D.ws.step === 1) D.setStep(2); },
   onEv(G, e) { if (e.k === 'towers') G.world.towers.forEach(l => { l.broken = !e.on; }); },
   onAct(D, it, by) {
     if (it.id === 'cadena') { D.take('cadena'); D.flag('porton', true); D.door('porton', true); D.sfx('door', { x: 0, z: 36 }); D.toast('La cadena estaba floja. El portón se abre solo el resto del camino.'); return true; }
@@ -108,7 +110,7 @@ const C4 = {
   },
   onZone(D, id) {
     if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
-    if (id === 'centro' && D.ws.step === 1) D.setStep(2);
+    if (id === 'centro' && D.ws.step === 1 && once(D, 'centro')) D.say('benja', 'ese es mi reloj, genio. Lo perdí hace meses');
     if (id === 'tunel' && D.ws.step === 2) D.setStep(3);
     if (id === 'salida' && D.ws.step === 3) D.end();
   },

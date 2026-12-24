@@ -1,7 +1,7 @@
 // phone-ui.js — el celular dentro del juego: chat grupal oscuro y genérico.
 // Mensajes de la historia, de los jugadores reales y del Quinto haciéndose pasar por ellos.
 // PISTA: los mensajes falsos no tienen la doble palomita de leído, o llegan con hora 3:33.
-import { GROUP_NAME } from './data.js';
+import { GROUP_NAME, RECUERDOS, RECUERDO_ORDER, CHARACTERS } from './data.js';
 import { Audio } from './audio.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,11 +22,29 @@ export const PhoneUI = {
     this.el.querySelector('.p-close').addEventListener('click', () => this.toggle(false));
     this.el.querySelector('.p-head').addEventListener('click', () => this.showMembers());
     this.badge = document.getElementById('phone-badge');
+    this.recEl = this.el.querySelector('.p-rec');
+    this.el.querySelectorAll('.p-tabs button').forEach(b => b.addEventListener('click', () => this.tab(b.dataset.tab)));
+    this.recEl.addEventListener('click', e => { const b = e.target.closest('[data-mem]'); if (b) this.cb.onMemory?.(b.dataset.mem); });
+    this.setRecuerdos({});
   },
   toggle(v = !this.open) {
     this.open = v; this.el.classList.toggle('open', v);
     if (v) { this.unread = 0; this.updBadge(); this.list.scrollTop = 1e9; this.cb.onOpen?.(); }
     else { this.input.blur(); this.cb.onClose?.(); }
+  },
+  // pestañas del celu: chat / recuerdos
+  tab(name) {
+    this.cur = name; this.el.dataset.tab = name;
+    this.el.querySelectorAll('.p-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  },
+  setRecuerdos(rec) {
+    const k = JSON.stringify(rec || {}); if (k === this.recKey) return; this.recKey = k;
+    const n = RECUERDO_ORDER.filter(id => rec?.[id]).length;
+    this.recEl.innerHTML = `<div class="r-head">RECUERDOS ${n}/4<br><small>Los 4 son necesarios para la antena.</small></div>` + RECUERDO_ORDER.map(id => {
+      const r = RECUERDOS[id], c = CHARACTERS[r.char];
+      return rec?.[id] ? `<div class="r-item"><span class="r-ic">${r.icon}</span><div><b>${r.name}</b><br><small style="color:${c.color}">audio de ${c.name} · ${r.when}</small></div><button data-mem="${id}">▶ ${r.dur}</button></div>`
+        : `<div class="r-item lock"><span class="r-ic">?</span><div><b>????????</b><br><small>Capítulo ${r.ch}</small></div></div>`;
+    }).join('');
   },
   updBadge() { this.badge.textContent = this.unread || ''; this.badge.style.display = this.unread ? 'block' : 'none'; },
   send() {
@@ -40,7 +58,7 @@ export const PhoneUI = {
     box.innerHTML = '<b>Participantes</b><br>' + this.members.map(m => `<span style="color:${m.color}">● ${esc(m.name)}</span>${m.photo ? ' <i>(foto de ' + esc(m.photo) + ')</i>' : ''}`).join('<br>');
     this.list.appendChild(box); this.list.scrollTop = 1e9;
   },
-  clear() { this.list.innerHTML = ''; this.msgs.clear(); },
+  clear() { this.list.innerHTML = ''; this.msgs.clear(); this.recKey = null; this.setRecuerdos({}); this.tab('chat'); },
   typing(name, on) { this.typingEl.textContent = on ? `${name} está escribiendo…` : ''; },
 
   // msg: {id, name, color, text, time, read, mine, sys, audio, photo, edits, distorted}
@@ -55,7 +73,8 @@ export const PhoneUI = {
     div.innerHTML = `${m.mine ? '' : `<div class="p-name" style="color:${m.color}">${esc(m.name)}</div>`}<div class="p-text">${body}</div><div class="p-meta"><span class="p-edit"></span>${esc(m.time)} ${ticks}</div>`;
     this.list.appendChild(div); this.list.scrollTop = 1e9;
     if (m.id) this.msgs.set(m.id, div);
-    if (m.audio) div.querySelector('.p-audio').addEventListener('click', () => {
+    if (m.audio && m.memory) div.querySelector('.p-audio').addEventListener('click', () => this.cb.onMemory?.(m.memory));
+    else if (m.audio) div.querySelector('.p-audio').addEventListener('click', () => {
       Audio.staticBurst(0.8, 0.25); if (m.whisper !== false) Audio.whisper(2.5, 0.3); else Audio.babble(14, m.pitch || 150, 0.2);
     });
     if (m.photo) div.querySelector('.p-photo').addEventListener('click', () => this.cb.onPhoto?.(m));
@@ -90,5 +109,5 @@ export const PhoneUI = {
     const to = setTimeout(() => done(true), 9000); // si no atendés… atiende solo
   },
   // Pedir que escriban el nombre del Quinto.
-  askName(cb) { this.nameCb = cb; this.toggle(true); this.input.placeholder = 'Escribí su nombre…'; this.add({ sys: true, text: '¿Quién es el quinto integrante? Escribí su nombre para sacarlo del grupo.' }); setTimeout(() => this.input.focus(), 100); },
+  askName(cb) { this.nameCb = cb; this.tab('chat'); this.toggle(true); this.input.placeholder = 'Escribí su nombre…'; this.add({ sys: true, text: '¿Quién es el quinto integrante? Escribí su nombre para sacarlo del grupo.' }); setTimeout(() => this.input.focus(), 100); },
 };

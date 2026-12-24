@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { PhoneUI } from './phone-ui.js';
 import { Voice } from './voice.js';
 import { Scare } from './screamer.js';
-import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES } from './data.js';
+import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES, RECUERDOS, RECUERDO_ORDER, STORY } from './data.js';
 import { writeSave, addToGallery, loadGallery } from './save.js';
 import { textTex, dist2, clamp, fmtTime, angLerp, collideCircle } from './util.js';
 
@@ -21,7 +21,7 @@ const $ = s => document.querySelector(s);
 export class Game {
   constructor(o) {
     this.net = o.net; this.isHost = o.isHost; this.offline = !!o.offline; this.myChar = o.myChar; this.opts = o.options;
-    this.onExit = o.onExit; this.time = 0; this.timers = []; this.msgId = 1; this.notesRun = new Set(o.notes || []);
+    this.onExit = o.onExit; this.story = o.story || null; this.time = 0; this.timers = []; this.msgId = 1; this.notesRun = new Set(o.notes || []);
     this.players = {}; this.roster = o.roster; this.caughtAt = {}; this.fx = []; this.copies = []; this.wsDirty = false;
     for (const id of CHAR_ORDER) this.players[id] = { id, x: 0, z: 0, ry: 0, flash: false, ghost: false, hidden: false, running: false, ctrl: o.roster[id].ctrl, peer: o.roster[id].peer, vis_speed: 0 };
     this.me = this.players[this.myChar]; this.local = new LocalPlayer(this.me);
@@ -29,10 +29,11 @@ export class Game {
     this.D = this.makeDirector();
     this.initRender(); this.initHUD(); this.bindNet();
     PhoneUI.init({
-      onSend: t => this.isHost ? this.D.msg({ as: this.myChar, text: t, real: true }) : this.net.toHost({ t: 'chat', text: t }),
+      onSend: t => this.isHost ? this.D.msg({ as: this.myChar, text: t, real: true, human: true }) : this.net.toHost({ t: 'chat', text: t }),
       onOpen: () => { Input.typing = true; document.exitPointerLock?.(); this.isHost ? this.chapter?.onPhone?.(this.D) : this.net.toHost({ t: 'phone' }); },
       onClose: () => { Input.typing = false; },
       onPhoto: m => Scare.play({ kind: 'foto' }, this),
+      onMemory: id => this.playMemory(id),
     });
     PhoneUI.clear();
     PhoneUI.setMembers(CHAR_ORDER.map(c => ({ name: CHARACTERS[c].name, color: CHARACTERS[c].color })));
@@ -113,7 +114,7 @@ export class Game {
     if (d.t === 'in') { p.tx = d.x; p.tz = d.z; p.tr = d.ry; p.flash = d.f; p.hidden = d.h; p.running = d.r; p.sanity = d.s; if (p.running) this.brain.hear(p.x, p.z, 1); }
     else if (d.t === 'act') this.hostAct(ch, d.id, d.extra || {});
     else if (d.t === 'abil') this.hostAbility(ch, d);
-    else if (d.t === 'chat') this.D.msg({ as: ch, text: String(d.text).slice(0, 200), real: true });
+    else if (d.t === 'chat') this.D.msg({ as: ch, text: String(d.text).slice(0, 200), real: true, human: true });
     else if (d.t === 'noise') this.brain.hear(d.x, d.z, d.v || 1);
     else if (d.t === 'give') this.emitEv({ k: 'give', to: d.to, from: ch });
     else if (d.t === 'phone') this.chapter?.onPhone?.(this.D);
@@ -171,18 +172,21 @@ export class Game {
     this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
     if (this.isHost) {
       this.brain = new QuintoBrain(); this.brain.nodes = cfg.nodes; this.caughtAt = {};
-      this.ws = { ch: n, step: 0, flags: {}, taken: {}, doors: {}, levers: {}, need: null };
-      writeSave({ ch: n, notes: [...this.notesRun] });
+      this.story = normStory(this.story, n);
+      this.ws = { ch: n, step: 0, flags: {}, taken: {}, doors: {}, levers: {}, need: null, story: this.story };
+      for (const it of W.inter) if (it.kind === 'recuerdo' && this.story.rec[it.id]) this.ws.taken[it.id] = true;
+      this.saveRun();
       ch.onStart?.(this.D); this.wsDirty = true;
     }
     this.lastStep = -1; this.pinShared = 0;
     if (cfg.dog) this.spawnDog();
     PhoneUI.add({ sys: true, text: `— Capítulo ${n}: ${ch.title} —` });
+    if (n === 1) PhoneUI.add({ sys: true, text: STORY.lastMessage });
     this.hud.chapterCard(n, ch.title, ch.sub);
   }
   applyWs(ws) {
     if (!this.chapter || ws.ch !== this.chapter.n) { if (!this.isHost && ws.ch) { this.loadChapter(ws.ch); } else return; }
-    this.ws = ws;
+    this.ws = ws; if (ws.story) { this.story = ws.story; PhoneUI.setRecuerdos(ws.story.rec); }
     for (const id in this.world.doors) this.world.setDoor(id, !!ws.doors[id]);
     for (const it of this.world.inter) if (it.mesh) it.mesh.visible = !ws.taken[it.id];
     if (this.chapter.onLights && ws.flags.luz !== undefined) this.chapter.onLights(this.world, !!ws.flags.luz);
@@ -201,6 +205,9 @@ export class Game {
       door(id, open) { G.ws.doors[id] = open; G.wsDirty = true; },
       setStep(n) { if (G.ws.step === n) return; G.ws.step = n; G.wsDirty = true; G.chapter.onStep?.(D, n); },
       need(n) { G.ws.need = n; G.wsDirty = true; },
+      get story() { return G.story; },
+      hasRec(id) { return !!G.story.rec[id]; },
+      recCount() { return RECUERDO_ORDER.filter(id => G.story.rec[id]).length; },
       ev(e) { G.emitEv(e); },
       toast(text, to) { G.emitEv({ k: 'toast', text, to }); },
       say(char, text, o = {}) { if (G.players[char].ctrl === 'human' && !o.force) return; G.emitEv({ k: 'say', char, text, x: o.x, z: o.z }); },
@@ -208,6 +215,7 @@ export class Game {
       scare(to, o = {}) { G.emitEv({ k: 'scr', ...o, to: to === 'all' ? undefined : to }); },
       call(to) { G.emitEv({ k: 'call', to }); },
       msg(m) {
+        if (m.human && CHARACTERS[m.as] && G.story) { G.story.huella[m.as] = (G.story.huella[m.as] || 0) + (m.audio ? 2 : 1); G.wsDirty = true; }
         const e = { k: 'msg', id: 'm' + (G.msgId++), text: m.text, to: m.to, edits: m.edits, audio: m.audio, photo: m.photo, autoGrow: m.autoGrow, whisper: m.whisper, distorted: m.distorted, from: m.as };
         const realTime = fmtTime(1 + Math.floor(G.time / 60));
         if (m.as === 'sys') e.sys = true;
@@ -263,6 +271,11 @@ export class Game {
     if (it.cond && it.cond(this.ws) === false) return;
     if (dist2(p.x, p.z, it.x, it.z) > it.r + 3) return;
     if (this.chapter.onAct?.(this.D, it, by, extra)) return;
+    if (it.kind === 'recuerdo') {
+      this.D.take(id); this.story.rec[id] = true; this.wsDirty = true;
+      this.emitEv({ k: 'recuerdo', id, by, n: this.D.recCount() });
+      this.chapter.onRecuerdo?.(this.D, id, by); this.saveRun(); return;
+    }
     if (it.kind === 'door') {
       if (it.locked && !this.ws.flags[it.locked]) { this.D.toast(it.lockedMsg || 'Está cerrada.', by); this.D.sfx('locked', { x: it.x, z: it.z }); return; }
       this.D.door(id, !this.ws.doors[id]); this.D.sfx('door', { x: it.x, z: it.z }); return;
@@ -359,6 +372,13 @@ export class Game {
       case 'copySay': { const c = this.copies.find(k => k.id === e.id); if (c) this.bubble(c.model, e.text); break; }
       case 'askName': PhoneUI.askName(t => this.isHost ? this.chapter.onName(this.D, t, this.myChar) : this.net.toHost({ t: 'name', text: t })); break;
       case 'tvbar': { Audio.babble(10, 180, 0.3, 14, -7, true); this.hud.subtitle('📺 Relator', '¡GOOOL! ¡GOL DE DEMBÉLÉ!', '#bfb'); const b = buildCharacter('benja', { label: false }); b.position.set(16.5, 0, -5.8); b.rotation.y = -PI2 / 4; this.scene.add(b); setTimeout(() => this.scene.remove(b), 4500); break; }
+      case 'recuerdo': {
+        const r = RECUERDOS[e.id], c = CHARACTERS[r.char]; Audio.pickup();
+        this.hud.recuerdo(`${r.icon} RECUERDO ${e.n}/4`, r.name, e.by === this.myChar ? 'Lo agarraste vos. Se desbloqueó un audio viejo del grupo.' : `Lo agarró ${CHARACTERS[e.by].name}. Se desbloqueó un audio viejo del grupo.`);
+        PhoneUI.add({ name: c.name, color: c.color, time: r.when, read: true, audio: `${r.dur} · audio viejo`, memory: e.id, text: '' });
+        setTimeout(() => this.playMemory(e.id), 2500);
+        break;
+      }
       case 'ending': this.ending(e); break;
       default: this.chapter.onEv?.(this, e);
     }
@@ -469,6 +489,20 @@ export class Game {
       const b = this.brain;
       this.net.broadcast({ t: 'snap', p: CHAR_ORDER.map(c => { const p = this.players[c]; return [c, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(3), (p.flash ? 1 : 0) | (p.ghost ? 2 : 0) | (p.hidden ? 4 : 0) | (p.running ? 8 : 0)]; }), e: [+b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), this.enemy.vis ? 1 : 0, b.state] });
     }
+  }
+  saveRun() { if (this.isHost && this.ws) writeSave({ ch: this.ws.ch, notes: [...this.notesRun], story: this.story }); }
+  // Audio viejo del grupo: subtítulos en secuencia con la "voz" del personaje.
+  playMemory(id) {
+    const r = RECUERDOS[id]; if (!r) return; const c = CHARACTERS[r.char];
+    clearTimeout(this.memT); let i = 0;
+    const pitch = { tahiel: 160, maxi: 120, benja: 110, fran: 135 }[r.char];
+    const next = () => {
+      if (i >= r.lines.length || !this.running) return;
+      const l = r.lines[i++]; this.hud.subtitle(`🎧 ${c.name} (${r.when})`, l, c.color);
+      Audio.babble(Math.min(18, 5 + l.length / 4), pitch, 0.16); Audio.staticBurst(0.15, 0.05);
+      this.memT = setTimeout(next, 2600 + l.length * 35);
+    };
+    next();
   }
   sendNoise(x, z, v) { if (this.isHost) this.brain.hear(x, z, v); else this.net.toHost({ t: 'noise', x, z, v }); }
 
@@ -739,6 +773,7 @@ function makeHUD(G) {
     subtitle(name, text, color) { const d = el('subs'); d.innerHTML = `<b style="color:${color}">${name}:</b> ${text.replace(/</g, '&lt;')}`; d.classList.add('on'); subT = 3.5; },
     peek(t) { const d = el('peek'); d.textContent = '💬 ' + t; d.classList.add('on'); peekT = 4; },
     examine(t) { const d = el('examine'); d.textContent = t; d.classList.add('on'); exT = 5 + t.length / 30; },
+    recuerdo(top, name, sub) { const d = el('examine'); d.innerHTML = `<small>${top}</small><br><b>${name.replace(/</g, '&lt;')}</b><br><small>${sub}</small>`; d.classList.add('on'); exT = 6; },
     note(t, n) { const d = el('examine'); d.innerHTML = `<small>MENSAJE PERDIDO ${n}/40</small><br>${t.replace(/</g, '&lt;')}`; d.classList.add('on'); exT = 6; },
     prompt(label) { const d = el('prompt'); if (label) { d.textContent = (isTouch ? '✋ ' : '[E] ') + label; d.classList.add('on'); } else d.classList.remove('on'); },
     mic(on) { el('h-mic').style.display = on ? 'block' : 'none'; },
@@ -837,4 +872,15 @@ function makeHUD(G) {
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(S / 2, S / 2 - 6); mctx.lineTo(S / 2 - 4, S / 2 + 4); mctx.lineTo(S / 2 + 4, S / 2 + 4); mctx.fill();
   }
   return H;
+}
+
+// Estado de la historia que viaja entre capítulos (lo maneja el anfitrión y va dentro de ws.story).
+// rec: Recuerdos conseguidos · huella: cuánto "aprendió" el Quinto de cada uno · choices: decisiones.
+function normStory(st, ch) {
+  const s = st ? JSON.parse(JSON.stringify(st)) : {};
+  s.rec = s.rec || {}; s.huella = s.huella || {}; s.choices = s.choices || {};
+  for (const c of CHAR_ORDER) s.huella[c] = s.huella[c] || 0;
+  // los Recuerdos son obligatorios para terminar su capítulo: si se empieza más adelante, ya los tienen
+  for (const id of RECUERDO_ORDER) if (RECUERDOS[id].ch < ch) s.rec[id] = true;
+  return s;
 }

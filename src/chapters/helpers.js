@@ -67,3 +67,25 @@ export function trainMesh(W, x) {
   }
   g.position.set(x, 0, -200); W.root.add(g); return g;
 }
+
+// Recuerdo: objeto personal que brilla apenas. Lo agarra cualquiera y queda en el celu de todos.
+export function recuerdo(W, id, x, z, y = 0.9, o = {}) {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const M = c => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.25 });
+  const add = (geo, c, px = 0, py = 0, pz = 0, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, M(c)); m.position.set(px, py, pz); m.rotation.set(rx, 0, rz); g.add(m); return m; };
+  if (id === 'gorra') { add(new THREE.SphereGeometry(0.12, 10, 6, 0, PI * 2, 0, PI / 2), 0x141414); add(new THREE.BoxGeometry(0.2, 0.015, 0.14), 0x141414, 0, 0, 0.13); }
+  else if (id === 'joystick') { add(new THREE.BoxGeometry(0.22, 0.05, 0.11), 0x1e2a6a); add(new THREE.CylinderGeometry(0.015, 0.015, 0.04, 6), 0x111111, -0.05, 0.04, 0); add(new THREE.CylinderGeometry(0.015, 0.015, 0.04, 6), 0x111111, 0.05, 0.04, 0); }
+  else if (id === 'reloj') { add(new THREE.TorusGeometry(0.07, 0.012, 6, 16), 0x2a2a2a, 0, 0, 0, PI / 2); add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), 0xc0c0c0, 0, 0.01, 0); }
+  else if (id === 'lentes') { add(new THREE.TorusGeometry(0.035, 0.008, 6, 12), 0x080808, -0.045, 0, 0); add(new THREE.TorusGeometry(0.035, 0.008, 6, 12), 0x080808, 0.045, 0, 0); add(new THREE.BoxGeometry(0.03, 0.006, 0.006), 0x080808); }
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9fe8b8, transparent: true, opacity: 0.07, depthWrite: false }));
+  g.add(glow); W.root.add(g);
+  W.anim.push(t => { g.rotation.y = t * 0.7; glow.material.opacity = 0.05 + Math.sin(t * 2.5) * 0.03; });
+  return W.add({ id, kind: 'recuerdo', x, z, y, r: 1.5, label: o.label || 'Agarrar el Recuerdo', mesh: g, cond: o.cond });
+}
+
+// Puerta de salida de un capítulo: sin el Recuerdo de ese capítulo no se sigue.
+export function needRec(D, id, by, text) {
+  if (D.hasRec(id)) return true;
+  if (D.time > (D.ws.flags._recT || 0)) { D.ws.flags._recT = D.time + 6; D.toast(text, by); }
+  return false;
+}

@@ -1,7 +1,7 @@
 // casa.js — Capítulo 1 "3:33": la casa de Tahiel en Laferrere.
 import * as THREE from 'three';
 import { textTex } from '../util.js';
-import { PI, once } from './helpers.js';
+import { PI, once, recuerdo, needRec } from './helpers.js';
 
 const C1 = {
   n: 1, title: '3:33', sub: 'Una casa en Gregorio de Laferrere',
@@ -75,6 +75,7 @@ const C1 = {
     W.lamp(3, -5, { h: 5 }); W.lamp(19, -5, { h: 5, flicker: true }); W.lamp(13, 13.5, { indoor: true, h: 2.5, color: 0xff9a3c, range: 9 });
     // notas
     [[1, 1], [6.5, 6.5], [15, 6], [0.8, 9.6], [9.5, 11.6], [15.5, 9.6], [1, 13], [15, 21]].forEach(([x, z], i) => W.note(i, x, z));
+    recuerdo(W, 'gorra', 9.3, 11.3, 0.55, { label: 'Agarrar la gorra negra de Tahiel (Recuerdo)' });
     W.zone({ id: 'salida', x0: 6, x1: 10, z0: 22.6, z1: 27, all: true });
     W.zone({ id: 'patio', x0: 0, x1: 16, z0: 12.5, z1: 22 });
     W.mirror = mirror;
@@ -89,7 +90,7 @@ const C1 = {
     { obj: 'Golpean la puerta. Buscá la linterna en la pieza de Tahiel', pin: [9.6, 9.4] },
     { obj: 'Buscá las llaves del patio en la cocina', pin: [10.2, 0.8] },
     { obj: 'Salí al patio y levanten las DOS trabas del portón a la vez', pin: [8, 21.5] },
-    { obj: 'Salgan todos por el portón', pin: [8, 24] },
+    { obj: 'Salgan todos por el portón (sin olvidarse la gorra de Tahiel)', pin: [8, 24] },
   ],
   onStart(D) {
     D.flag('noflash', true);
@@ -127,6 +128,7 @@ const C1 = {
     if (it.kind === 'lever') return D.lever(it, by, ['trabaA', 'trabaB'], () => { D.flag('trabas', true); D.door('porton', true); D.sfx('door', { x: 8, z: 22 }); D.toast('¡Se abrió el portón!'); D.setStep(4); });
     return false;
   },
-  onZone(D, id) { if (id === 'salida' && D.ws.step >= 4) D.end(); },
+  onZone(D, id, by) { if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },
+  onRecuerdo(D) { D.after(1, () => D.say('tahiel', '¿mi gorra? JAJSJSJS ¿por qué brilla?')); },
 };
 export default C1;

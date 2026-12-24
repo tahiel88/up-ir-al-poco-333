@@ -1,7 +1,7 @@
 // ciber.js — Capítulo 3 "LA LLAMADA": un cíber de barrio.
 import * as THREE from 'three';
 import { textTex } from '../util.js';
-import { PI, once } from './helpers.js';
+import { PI, once, recuerdo, needRec } from './helpers.js';
 
 const C3 = {
   n: 3, title: 'LA LLAMADA', sub: 'Un cíber de barrio',
@@ -46,6 +46,8 @@ const C3 = {
     W.lamp(17, 3, { indoor: true, h: 2.75, color: 0xbfe0ff, broken: true }); W.lamp(10, 18, { h: 5, flicker: true }); W.lamp(26, 18, { h: 5 });
     W.lamp(2, 2, { indoor: true, h: 2.6, color: 0xffeecc, flicker: true, range: 4, power: 0.5 });
     [[18.5, 13], [12, 4], [6, 12.8], [3, 1.5], [16, 4.5], [25, 20], [-5, 18]].forEach(([x, z], i) => W.note(15 + i, x, z));
+    recuerdo(W, 'joystick', 7.7, 8.6, 0.86, { label: 'Agarrar el joystick de Maxi (Recuerdo)' });
+    W.add({ id: 'asistente', kind: 'look', x: 5.1, z: 6.8, r: 1.4, label: 'Mirar la PC (sesión abierta)', text: 'Un chat con el asistente de IA. Arriba dice: "243 mensajes". Son todos del grupo: audios transcriptos, risas, gritos, ediciones. El último no lo mandó nadie: "gracias por enseñarme a ser ustedes".' });
     W.zone({ id: 'adentro', x0: 1, x1: 19, z0: 1, z1: 13 });
     W.zone({ id: 'ventana', x0: 0, x1: 2.5, z0: 6.5, z1: 9.5 });
     W.zone({ id: 'salida', x0: 20.3, x1: 26, z0: 7, z1: 13, all: true });
@@ -62,7 +64,7 @@ const C3 = {
     { obj: 'Se cortó la luz. Encuentren los 3 fusibles', pin: [1, 1] },
     { obj: 'Pongan los fusibles: uno ilumina con la linterna mientras otro arregla', pin: [19.2, 3] },
     { obj: 'Reinicien el servidor de Discord en el mostrador', pin: [17, 10] },
-    { obj: 'Salgan por la puerta del fondo', pin: [21, 10] },
+    { obj: 'Salgan por la puerta del fondo (con el joystick de Maxi)', pin: [21, 10] },
   ],
   onStart(D) { D.after(2, () => D.say('maxi', 'amigo odio todo, ¿por qué estamos en un cíber?')); D.after(4, () => D.say('benja', 'acá está el servidor de Discord del grupo, genio')); },
   onStep(D, s) {
@@ -105,8 +107,9 @@ const C3 = {
   onZone(D, id, by) {
     if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
     if (id === 'ventana' && D.ws.step >= 1 && once(D, 'ventana')) D.scare(by, { kind: 'ventana' });
-    if (id === 'salida' && D.ws.step >= 4) D.end();
+    if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'joystick', by, 'Falta el joystick de Maxi: está en una de las PC. Es un Recuerdo.')) D.end();
   },
+  onRecuerdo(D) { D.after(1, () => D.say('maxi', 'ESE JOYSTICK ES MÍO, BURRO. ¿QUIÉN LO TRAJO?')); },
   onLights(W, on) { W.lamps.forEach(l => { if (l.indoor && l.x > 3) { l.broken = !on; l.on = on; } }); },
 };
 export default C3;

@@ -100,3 +100,40 @@ export const COPY_TELLS = {
   benja: { real: '🎤 Audio (0:47) — "esperá que te grabo un audio…"', fake: 'te escribo nomas, no mando audio', tell: 'No manda audios.' },
   fran: { real: 'literal no estoy enojado (Se editó este mensaje)', fake: 'literal no estoy enojado', tell: 'No edita los mensajes.' },
 };
+
+// =====================================================================
+//  HISTORIA (ficción). Los lugares de Laferrere son reales; todo lo
+//  sobrenatural es inventado. Las únicas personas reales son los cuatro.
+// =====================================================================
+// El grupo estuvo muerto nueve meses. En ese silencio algo vivió adentro y se alimentó
+// de los mensajes. El Quinto nació de los 243 mensajes que le mandaron al asistente de IA:
+// aprendió la risa de Tahiel, el grito de Maxi, los audios de Benja y las ediciones de Fran,
+// y quiere quedarse con el lugar de uno de ellos.
+// Leyenda: en la Reserva Natural de Laferrere (Ruta 3 km 25) hay un aeródromo viejo con una
+// antena de radio oxidada. El primer "hola" salió de ahí, y el Quinto salta de celu en celu por ella.
+// Objetivo: llegar a la antena con los 4 RECUERDOS y un celu con batería.
+export const STORY = {
+  lastMessage: 'Último mensaje del grupo: hace 9 meses',
+  goal: 'Lleguen a la antena de la reserva (Ruta 3 km 25) con los 4 Recuerdos y batería en el celu.',
+};
+
+// Los 4 Recuerdos: obligatorios para ganar. Cada uno desbloquea un audio viejo del grupo.
+export const RECUERDOS = {
+  gorra: {
+    char: 'tahiel', ch: 1, name: 'Gorra negra de Tahiel', icon: '🧢', when: 'hace 9 meses', dur: '0:21',
+    lines: ['JAJSJSJS bueno, último audio antes de que el grupo se muera, ¿no?', 'le pedí al asistente que resuma el grupo y me contestó "somos cinco"', 'nose… debe ser un error. ¿No?'],
+  },
+  joystick: {
+    char: 'maxi', ch: 3, name: 'Joystick de Maxi', icon: '🎮', when: 'hace 9 meses', dur: '0:18',
+    lines: ['BURRO, ¿QUIÉN LE MANDÓ 243 MENSAJES AL BOT? DOSCIENTOS CUARENTA Y TRES', 'LE PREGUNTÉ ALGO Y ME CONTESTÓ GRITANDO IGUAL QUE YO', 'odio todo, me voy a jugar Apex'],
+  },
+  reloj: {
+    char: 'benja', ch: 4, name: 'Reloj de Benja', icon: '⌚', when: 'hace 8 meses', dur: '0:47',
+    lines: ['esperá que te grabo… listo. ¿Vieron el aeródromo viejo de la reserva, en la Ruta 3?', 'dicen que la antena transmite sola. Siempre a las 3:33', 'jijo, el primer "hola" del grupo salió de ahí. Te mando la ubicación'],
+  },
+  lentes: {
+    char: 'fran', ch: 5, name: 'Lentes de Fran', icon: '👓', when: 'hace 1 mes', dur: '0:33',
+    lines: ['literal mandé este audio y nadie lo escuchó', 'si un grupo se muere… ¿a dónde van los mensajes que nadie lee?', 'algo se los está comiendo. No estoy enojado. Tengo miedo'],
+  },
+};
+export const RECUERDO_ORDER = ['gorra', 'joystick', 'reloj', 'lentes'];

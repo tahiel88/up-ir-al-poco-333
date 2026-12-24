@@ -128,7 +128,7 @@ const C6 = {
   onName(D, name) {
     if (D.ws.flags.ending) return; D.flag('ending', true);
     const n = name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const good = QUINTO_NAMES.includes(n) && D.ws.flags.mistakes <= 1;
+    const good = QUINTO_NAMES.includes(n) && D.ws.flags.mistakes <= 1 && D.recCount() === 4;
     D.scare('all', { kind: 'final' });
     D.after(2.5, () => D.ev({ k: 'ending', good, secret: D.allNotes(), photo: CHAR_ORDER[(Math.random() * 4) | 0], name }));
   },

@@ -2,7 +2,7 @@
 // La estación es real; el tren de las 3:33 y todo lo que pasa adentro, no.
 import * as THREE from 'three';
 import { textTex } from '../util.js';
-import { PI, once, street, houseRow, trainMesh } from './helpers.js';
+import { PI, once, street, houseRow, trainMesh, recuerdo, needRec } from './helpers.js';
 import { CHAR_ORDER } from '../data.js';
 
 const C5 = {
@@ -65,8 +65,9 @@ const C5 = {
     W.pila('pila1', -20, -6.2, 1.15); W.pila('pila2', 2, 15, 0.9); W.pila('pila3', 21, -20, 0.9);
     [[-24, 6], [-13, -7], [3, -40], [-2, 25], [20, 30], [22, -40]].forEach(([x, z], i) => W.note(29 + i, x, z));
     W.hideSpot('boleteria', -20, -5.6, 'Esconderte atrás de la boletería', [-20, 0.6, -6.8]);
-    W.hideSpot('banco2', 22.2, 6, 'Agacharte detrás del banco', [22.8, 0.5, 6]);
+    W.hideSpot('banco2', 22.2, 4.4, 'Agacharte detrás del banco', [22.8, 0.5, 6]);
     W.colliders.push({ x0: -60, x1: -56, z0: -70, z1: 70 }, { x0: 24, x1: 30, z0: -70, z1: 70 }, { x0: -60, x1: 30, z0: -74, z1: -70 }, { x0: -60, x1: 30, z0: 70, z1: 74 });
+    recuerdo(W, 'lentes', 22.6, 6.5, 0.56, { label: 'Agarrar los lentes de Fran (Recuerdo)' });
     W.zone({ id: 'hall', x0: -25, x1: -11, z0: -7, z1: 7 });
     W.zone({ id: 'anden1', x0: -3.5, x1: 3.8, z0: -30, z1: 30 });
     W.zone({ id: 'anden2', x0: 16.2, x1: 23.8, z0: -30, z1: 30 });
@@ -82,7 +83,7 @@ const C5 = {
     { obj: 'Los molinetes no giran. Busquen el tablero eléctrico', pin: [-19, 6.6] },
     { obj: 'Cada uno tiene un número en el celu. Abran el candado de la reja del andén', pin: [-4.8, 0] },
     { obj: 'Crucen al andén 2 por el paso a nivel', pin: [10, -34] },
-    { obj: 'Esperen el último tren en el andén 2', pin: [20, 0] },
+    { obj: 'Esperen el último tren en el andén 2. En un banco hay algo de Fran', pin: [22.6, 6.5] },
     { obj: 'Súbanse todos al último tren', pin: [17, 0] },
   ],
   onStart(D) {
@@ -113,10 +114,11 @@ const C5 = {
     }
     return false;
   },
-  onZone(D, id) {
+  onRecuerdo(D) { D.after(1, () => D.say('fran', 'literal mis lentes. Los perdí en el tren hace un mes')); },
+  onZone(D, id, by) {
     if (id === 'hall' && D.ws.step === 0) D.setStep(1);
     if (id === 'anden2' && D.ws.step === 3) D.setStep(4);
-    if (id === 'tren' && D.ws.step === 5) D.end();
+    if (id === 'tren' && D.ws.step === 5 && needRec(D, 'lentes', by, 'Falta algo: los lentes de Fran están en el banco del andén 2. Es un Recuerdo.')) D.end();
   },
 };
 export default C5;

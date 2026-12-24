@@ -85,7 +85,8 @@ function startSolo(char) {
   const n = +$('#solo-chapter').value || 1;
   const roster = Object.fromEntries(CHAR_ORDER.map(c => [c, { ctrl: c === char ? 'human' : 'ai', peer: null }]));
   net = new Net(); net.startOffline();
-  startGame({ net, isHost: true, offline: true, myChar: char, roster, chapter: n, notes: loadSave()?.notes });
+  const sv = loadSave();
+  startGame({ net, isHost: true, offline: true, myChar: char, roster, chapter: n, notes: sv?.notes, story: sv && sv.ch === n ? sv.story : null });
 }
 
 function startGame(o) {
@@ -198,7 +199,8 @@ function hostStart() {
   const ch = +$('#l-chapter').value || 1; const notes = loadSave()?.notes || [];
   lobby.started = true;
   for (const [peer, m] of lobby.members) if (!m.host && m.char) net.to(peer, { t: 'start', you: m.char, roster, ch, notes });
-  startGame({ net, isHost: true, myChar: me.char, roster, chapter: ch, notes });
+  const sv = loadSave();
+  startGame({ net, isHost: true, myChar: me.char, roster, chapter: ch, notes, story: sv && sv.ch === ch ? sv.story : null });
   hostBroadcastLobby();
 }
 
