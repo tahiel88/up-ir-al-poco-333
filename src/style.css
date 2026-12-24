@@ -224,3 +224,10 @@ input, select { background: #111; color: #eee; border: 1px solid #333; padding: 
   #h-top { left: calc(max(8px, env(safe-area-inset-left)) + 152px); right: calc(max(8px, env(safe-area-inset-right)) + 100px); }
   .bar { margin-top: 13px; }
 }
+
+/* susto de la foto: la "foto" es el render del juego desde otra cámara, enmarcada como en el chat */
+#photo { position: fixed; left: 50%; top: 50%; width: min(64vw, 70vh); height: min(48vw, 52vh); margin: calc(min(48vw, 52vh) / -2) 0 0 calc(min(64vw, 70vh) / -2); z-index: 27; display: none; pointer-events: none; border: 6px solid #eee; border-radius: 4px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.9); transition: transform 2.4s cubic-bezier(.2,.7,.2,1); }
+#photo.on { display: block; }
+#photo .ph-head { position: absolute; top: -34px; left: -6px; color: #ccc; font: 13px var(--type); }
+/* videollamada con vos mismo: se ve el render del juego, sólo el marco */
+#vcall.live { background: transparent; justify-content: flex-start; padding-top: 12px; box-shadow: inset 0 0 0 10px #0d1a12, inset 0 0 120px #000; }

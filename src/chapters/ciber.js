@@ -99,7 +99,7 @@ const C3 = {
         const ai = D.nearestAI(it.x, it.z); if (ai) { D.need({ x: it.x - 2, z: it.z + 0.5, ai }); D.say(ai, 'esperá que te ilumino'); }
         return true;
       }
-      D.need(null); D.flag('luz', true); D.ev({ k: 'lights', on: true }); D.sfx('door', { x: 19, z: 3 }); D.toast('¡Volvió la luz!'); D.setStep(3); return true;
+      D.need(null); D.flag('luz', true); D.ev({ k: 'lights', on: true }); D.sfx('door', { x: 19, z: 3 }); D.toast('¡Volvió la luz!'); D.setStep(3); D.after(1 + Math.random() * 2, () => D.strong('detras', by)); return true;
     }
     if (it.id === 'reiniciar') {
       D.toast('Reiniciando… "la actualización va a ir más rápido". Se borró el progreso de los fusibles.');
@@ -126,7 +126,7 @@ const C3 = {
     return false;
   },
   onZone(D, id, by) {
-    if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
+    if (id === 'adentro' && D.ws.step === 0) { D.setStep(1); D.after(20 + Math.random() * 50, () => D.strong('videollamada', null)); }
     if (id === 'ventana' && D.ws.step >= 1 && once(D, 'ventana')) { D.door('ventanaCiber', 0.35); D.after(2.6, () => { D.scare(by, { kind: 'ventana' }); D.door('ventanaCiber', 0, null, { fast: true }); }); }
     if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'joystick', by, 'Falta el joystick de Maxi: está en una de las PC. Es un Recuerdo.')) D.end();
   },

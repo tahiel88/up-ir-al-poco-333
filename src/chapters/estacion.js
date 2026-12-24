@@ -111,10 +111,13 @@ const C5 = {
     if (s === 5) D.after(2, () => D.choice('c5_quinto', 'Benja: "si llegamos a la antena, ¿qué le decimos al Quinto?"', [{ id: 'perdon', text: 'perdón por dejar el grupo muerto' }, { id: 'andate', text: 'que se vaya del grupo y listo' }], { timeout: 20 }));
     if (s === 4) {
       D.after(3, () => { D.ev({ k: 'train', mode: 'pass' }); D.sfx('train'); });
-      D.after(6.5, () => D.scare('all', { kind: 'tren', pre: 'En cada ventanilla hay una cara. Es la misma cara.' }));
+      D.after(6.5, () => { D.toast('En cada ventanilla hay una cara. Es la misma cara.'); D.sfx('static', { v: 0.3 }); });
+      // el último vagón pasa vacío… y él queda parado en el andén de UNO solo
+      D.after(7, () => D.strong('tren', null, { warn: 'scene', anyway: true, after: 4200 }));
       D.after(18, () => { D.ev({ k: 'train', mode: 'stop', track: 2 }); D.sfx('train', { dur: 6 }); D.setStep(5); });
     }
   },
+  onPlayer(D, what, by) { if (what === 'carga') D.strong('carga', by, { noCalm: true }); },
   onAct(D, it, by, extra) {
     if (it.id === 'tablero') { if (once(D, 'sube')) { D.flag('sube', true); D.sfx('static', { v: 0.4 }); D.toast('Bajaste la palanca. Los molinetes quedan libres… y la pantalla dice "bienvenidos".'); D.setStep(2); } return true; }
     if (it.id === 'candado') {

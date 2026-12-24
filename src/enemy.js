@@ -4,51 +4,118 @@ import * as THREE from 'three';
 import { textTex, lineClear, dist2, angLerp } from './util.js';
 import { QUINTO_LINES } from './data.js';
 
-const FRAGS = ['hola', 'jajsjs', 'BURRO', 'jijo', 'literal', '✓✓', '3:33', 'escribiendo…', 'genio', 'nose', 'odio', '¿qué?', 'Se editó', 'bro', '🎤 0:13', 'visto', 'abran', 'somos 5', '243'];
-
-export function buildQuinto() {
-  const g = new THREE.Group();
-  const body = new THREE.Group(); g.add(body);
-  // cuerpo: fragmentos de mensajes flotantes formando una silueta alta y flaca (2,6 m)
-  const frags = [];
-  const place = (x, y, z, s = 1) => {
-    const txt = FRAGS[(Math.random() * FRAGS.length) | 0];
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34 * s, 0.16 * s), new THREE.MeshBasicMaterial({ map: textTex(txt, { w: 128, h: 56, bg: Math.random() < 0.5 ? '#1d2b24' : '#202020', fg: '#cfe9d9', size: 24 }), side: THREE.DoubleSide, transparent: true, opacity: 0.85, fog: true }));
-    m.position.set(x, y, z); m.rotation.set((Math.random() - 0.5) * 0.6, Math.random() * Math.PI, (Math.random() - 0.5) * 0.6);
-    m.userData.base = m.position.clone(); m.userData.ph = Math.random() * 6; body.add(m); frags.push(m);
+// Piel gris pálida "mal comprimida": bloques que cambian como un archivo reenviado mil veces.
+const skinU = { uTime: { value: 0 } };
+function skinMat() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xc8c8c0, emissive: 0x1c1c1a });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = skinU.uTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvQP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vQP;\nuniform float uTime;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 bq = floor(vQP * 11.0); float tq = floor(uTime * 6.0);
+        float h = fract(sin(dot(bq + vec3(tq * 0.37), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float h2 = fract(sin(dot(floor(vQP.yy * 40.0) + tq, vec2(4.1, 9.7))) * 9137.31);
+        diffuseColor.rgb *= 0.72 + 0.36 * h;
+        if (h > 0.93) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.5, 0.36), 0.55);
+        if (h < 0.05) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.5), 0.45);
+        if (h2 > 0.97) diffuseColor.rgb *= 0.35;`);
   };
-  for (let i = 0; i < 14; i++) place((Math.random() - 0.5) * 0.35, 1.25 + i * 0.065, (Math.random() - 0.5) * 0.2); // torso
-  for (const sx of [-1, 1]) {
-    for (let i = 0; i < 7; i++) place(sx * 0.12 + (Math.random() - 0.5) * 0.08, 0.15 + i * 0.16, (Math.random() - 0.5) * 0.1, 0.8); // piernas
-    for (let i = 0; i < 7; i++) place(sx * (0.28 + i * 0.02), 2.15 - i * 0.17, (Math.random() - 0.5) * 0.1, 0.7); // brazos largos
+  return m;
+}
+let SKIN = null;
+const BLACK = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+
+// EL QUINTO: figura humana de 2,4 m, flaca, brazos y dedos demasiado largos.
+export function buildQuinto() {
+  SKIN = SKIN || skinMat();
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const bx = (w, h, d, x, y, z, m = SKIN, parent = body) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); parent.add(o); return o; };
+  const limb = (x, y, parts, parent = body) => { // cadena de segmentos con pivote arriba
+    const root = new THREE.Group(); root.position.set(x, y, 0); parent.add(root); let cur = root; const segs = [root];
+    for (const [w, len] of parts) { bx(w, len, w, 0, -len / 2, 0, SKIN, cur); const j = new THREE.Group(); j.position.y = -len; cur.add(j); cur = j; segs.push(j); }
+    return segs;
+  };
+  const legL = limb(-0.1, 1.24, [[0.1, 0.62], [0.08, 0.6]]), legR = limb(0.1, 1.24, [[0.1, 0.62], [0.08, 0.6]]);
+  bx(0.26, 0.16, 0.14, 0, 1.24, 0); // cadera
+  const torso = bx(0.34, 0.56, 0.16, 0, 1.54, 0.02); torso.rotation.x = 0.12; // un poco encorvado
+  for (let i = 0; i < 4; i++) bx(0.36, 0.015, 0.17, 0, 1.36 + i * 0.07, 0.03, BLACK); // costillas marcadas
+  bx(0.07, 0.2, 0.07, 0, 1.9, 0.05); // cuello largo
+  const armL = limb(-0.23, 1.78, [[0.07, 0.6], [0.06, 0.58]]), armR = limb(0.23, 1.78, [[0.07, 0.6], [0.06, 0.58]]);
+  for (const arm of [armL, armR]) { // mano y dedos finos y largos
+    const hand = arm[2]; bx(0.08, 0.1, 0.03, 0, -0.05, 0, SKIN, hand);
+    for (let f = 0; f < 4; f++) { const fg = bx(0.012, 0.2, 0.012, -0.03 + f * 0.02, -0.2, 0, SKIN, hand); fg.rotation.z = (f - 1.5) * 0.05; }
+    bx(0.012, 0.12, 0.012, 0.045, -0.12, 0.02, SKIN, hand);
   }
-  // núcleo oscuro para que se lea la silueta
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 2.1, 5), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-  core.position.y = 1.15; body.add(core);
-  // cabeza: burbuja de chat vacía con tres puntitos de "escribiendo…"
-  const head = new THREE.Group(); head.position.y = 2.55; g.add(head);
-  const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe8efe9, fog: true });
-  const bub = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.1), bubbleMat); head.add(bub);
-  const bubR1 = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.1, 10), bubbleMat); bubR1.rotation.x = Math.PI / 2; bubR1.position.x = -0.31; head.add(bubR1);
-  const bubR2 = bubR1.clone(); bubR2.position.x = 0.31; head.add(bubR2);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 3), bubbleMat); tail.position.set(-0.3, -0.25, 0); tail.rotation.z = 2.6; head.add(tail);
-  const dots = [];
-  for (let i = 0; i < 3; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: 0x222222 })); d.position.set((i - 1) * 0.18, 0, 0.07); head.add(d); dots.push(d); }
-  g.userData = { frags, head, dots, body, t: 0 };
+  // cabeza: huecos negros con un puntito blanco que te sigue, boca de línea finita
+  const head = new THREE.Group(); head.position.set(0, 2.12, 0.06); body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), SKIN); skull.scale.set(1, 1.35, 1.05); skull.position.y = 0.06; head.add(skull);
+  const eyes = [], pupils = [];
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), BLACK); e.scale.set(1, 1.25, 0.5); e.position.set(sx * 0.058, 0.1, 0.135); head.add(e); eyes.push(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), WHITE); p.position.set(sx * 0.058, 0.1, 0.15); head.add(p); pupils.push(p);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.006, 0.02), BLACK); mouth.position.set(0, -0.06, 0.15); head.add(mouth);
+  g.userData = { body, head, eyes, pupils, mouth, legL, legR, armL, armR, t: 0, hold: 0, turn: 0, turnT: 6 + Math.random() * 6, open: 0, mimic: null, mimicId: null };
   return g;
 }
 
-export function animateQuinto(g, dt, camPos, intensity = 0) {
-  const u = g.userData; u.t += dt;
-  u.frags.forEach(f => {
-    f.position.x = f.userData.base.x + Math.sin(u.t * 1.7 + f.userData.ph) * (0.03 + intensity * 0.08);
-    f.position.y = f.userData.base.y + Math.sin(u.t * 1.3 + f.userData.ph * 2) * 0.03;
-    f.rotation.y += dt * 0.4;
-  });
-  u.dots.forEach((d, i) => { const s = 0.6 + 0.6 * Math.max(0, Math.sin(u.t * 6 - i * 0.9)); d.scale.setScalar(s); });
-  // la cabeza siempre mira a la cámara
-  if (camPos) { const p = new THREE.Vector3(); u.head.getWorldPosition(p); u.head.rotation.y = Math.atan2(camPos.x - p.x, camPos.z - p.z) - g.rotation.y; }
-  u.head.position.y = 2.55 + Math.sin(u.t * 9) * 0.01 * (1 + intensity * 4);
+// Cara de uno de los cuatro, pero mal: sonrisa estirada, ojos separados de más, cabeza torcida.
+// q (0..1) = qué tan bien le sale la copia (sube con la Huella de ese jugador).
+export function wrongFace(model, q = 0) {
+  const p = model.userData.parts; if (!p) return;
+  const h = p.head, bad = 1 - q;
+  h.rotation.z = 0.08 + bad * 0.3; h.scale.set(1, 1.04 + bad * 0.1, 1);
+  const eyes = h.children.filter(c => c.isMesh && Math.abs(c.position.z - 0.14) < 0.01 && Math.abs(c.position.y - 0.03) < 0.01 && c.geometry.parameters?.width < 0.05);
+  eyes.forEach(e => { e.position.x = Math.sign(e.position.x) * (0.06 + 0.012 + bad * 0.03); });
+  const smile = new THREE.Mesh(new THREE.BoxGeometry(0.12 + bad * 0.12, 0.012, 0.01), BLACK); smile.position.set(0, -0.07, 0.141); h.add(smile);
+  for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.01), BLACK); c.position.set(sx * (0.06 + bad * 0.06), -0.055, 0.141); c.rotation.z = sx * 0.6; h.add(c); }
+}
+
+// Animación: va "a saltos" como un video que se traba; la cabeza mira a la cámara sin límite de giro.
+export function animateQuinto(g, dt, camPos, intensity = 0, speed = 0) {
+  const u = g.userData; u.t += dt; skinU.uTime.value += dt / 4;
+  u.hold -= dt; const step = u.hold <= 0; if (step) u.hold = 0.05 + Math.random() * (0.16 + intensity * 0.1);
+  if (u.mimic) { u.mimic.visible = true; u.body.visible = false; if (step) animateMimic(u, speed); return; }
+  u.body.visible = true;
+  if (!step) return;
+  const ph = u.t * (3 + speed), sw = Math.min(1, speed / 2.5);
+  u.legL[0].rotation.x = Math.sin(ph) * 0.5 * sw; u.legR[0].rotation.x = -Math.sin(ph) * 0.5 * sw;
+  u.legL[1].rotation.x = Math.max(0, -Math.sin(ph)) * 0.6 * sw; u.legR[1].rotation.x = Math.max(0, Math.sin(ph)) * 0.6 * sw;
+  u.armL[0].rotation.x = -Math.sin(ph) * 0.35 * sw - 0.1; u.armR[0].rotation.x = Math.sin(ph) * 0.35 * sw - 0.1;
+  u.armL[0].rotation.z = 0.06 + Math.random() * 0.03; u.armR[0].rotation.z = -0.06 - Math.random() * 0.03;
+  u.armL[1].rotation.x = -0.25 - intensity * 0.6; u.armR[1].rotation.x = -0.25 - intensity * 0.6; // en la persecución estira los brazos
+  // la cabeza: sigue a la cámara; cada tanto gira de más, como si no tuviera cuello
+  u.turnT -= dt * 8;
+  let yaw = 0;
+  if (camPos) { const p = new THREE.Vector3(); u.head.getWorldPosition(p); yaw = Math.atan2(camPos.x - p.x, camPos.z - p.z) - g.rotation.y; }
+  if (u.turnT <= 0) { u.turn = u.turn ? 0 : (Math.random() < 0.5 ? 1 : -1) * (2.4 + Math.random() * 0.6); u.turnT = u.turn ? 1.5 : 7 + Math.random() * 7; }
+  u.head.rotation.y = yaw + u.turn; u.head.rotation.z = Math.sin(u.t * 0.7) * 0.15 + (Math.random() - 0.5) * 0.08;
+  // pupilas que te siguen dentro de los huecos
+  if (camPos) {
+    const lp = u.head.worldToLocal(camPos.clone()); lp.normalize();
+    u.pupils.forEach((pp, i) => { const sx = i ? 1 : -1; pp.position.set(sx * 0.058 + lp.x * 0.022, 0.1 + lp.y * 0.02, 0.15); });
+  }
+  // boca: línea finita… que se abre de oreja a oreja (open 0..1)
+  u.mouth.scale.set(1 + u.open * 2.4, 1 + u.open * 26, 1); u.mouth.position.y = -0.06 - u.open * 0.06;
+}
+function animateMimic(u, speed) {
+  const m = u.mimic, p = m.userData.parts; m.userData.phase += 0.25 * (1 + speed);
+  const a = Math.min(1, speed / 3) * 0.6 * Math.sin(m.userData.phase);
+  p.legL.rotation.x = a; p.legR.rotation.x = -a; p.armL.rotation.x = -a * 0.3; p.armR.rotation.x = a * 0.3; // brazos casi quietos: camina mal
+}
+// Activa o saca el disfraz de un personaje.
+export function setMimic(g, charId, q, build) {
+  const u = g.userData;
+  if (u.mimicId === charId) return;
+  if (u.mimic) { g.remove(u.mimic); u.mimic = null; }
+  u.mimicId = charId || null;
+  if (!charId) return;
+  const m = build(charId, { label: false }); m.scale.setScalar(1.1 - q * 0.06); wrongFace(m, q);
+  m.traverse(o => { if (o.material && o.material.color && !o.material.transparent) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.78 + q * 0.2); } });
+  g.add(m); u.mimic = m;
 }
 
 // ---------------- IA (sólo anfitrión) ----------------

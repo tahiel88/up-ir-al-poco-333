@@ -51,7 +51,7 @@ const C1 = {
     W.box(8.95, 0.25, 11.25, 2.1, 0.5, 1.4, 'colchon', { low: true }); // cama a lo ancho, contra la pared: queda paso libre a la mesa de luz
     W.box(4.45, 1.1, 11.4, 0.7, 2.2, 1.0, 'madera'); // placard de dos hojas
     W.door('placard', 4.84, 11.4, 0.96, 'z', { type: 'placard', side: 1, h: 2.1, y0: 0.05, label: 'Abrir el placard', face: 0.6 });
-    W.add({ id: 'placardAdentro', kind: 'look', x: 5.2, z: 11.4, r: 1.2, label: 'Mirar adentro del placard', text: 'Camperas, la mochila del colegio y, atrás de todo, una caja de zapatillas con fotos del grupo. En todas hay un espacio vacío, como si faltara alguien.', cond: ws => !!ws?.doors?.placard });
+    W.add({ id: 'placardAdentro', kind: 'look', x: 5.2, z: 11.4, r: 1.2, label: 'Mirar adentro del placard', ev: 'look', text: 'Camperas, la mochila del colegio y, atrás de todo, una caja de zapatillas con fotos del grupo. En todas hay un espacio vacío, como si faltara alguien.', cond: ws => !!ws?.doors?.placard });
     W.box(9.6, 0.3, 9.4, 0.5, 0.6, 0.5, 'madera', { low: true }); // mesita de luz
     const lint = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.25, 6), new THREE.MeshBasicMaterial({ color: 0xbbbbbb })); lint.rotation.z = PI / 2; lint.position.set(9.6, 0.65, 9.4); W.root.add(lint);
     W.sign(6.5, 1.6, 11.88, PI, 0.9, 0.6, ['GRUPO', 'up ir al poco', '🆙'], { bg: '#0f0f0f', fg: '#5f5', size: 20 });
@@ -93,6 +93,7 @@ const C1 = {
     recuerdo(W, 'gorra', 9.0, 10.85, 0.55, { label: 'Agarrar la gorra negra de Tahiel (Recuerdo)' });
     W.zone({ id: 'salida', x0: 6, x1: 10, z0: 22.6, z1: 27, all: true });
     W.zone({ id: 'patio', x0: 0, x1: 16, z0: 12.5, z1: 22 });
+    W.zone({ id: 'pasilloZ', x0: 0.5, x1: 15.5, z0: 7.3, z1: 8.7 });
     W.mirror = mirror;
     return {
       spawns: [[2.5, 5, -PI / 2], [3.5, 6, PI], [5.5, 5.4, PI / 2], [6, 2.5, 0]], respawn: [3, 2],
@@ -109,6 +110,8 @@ const C1 = {
   ],
   onStart(D) {
     D.flag('noflash', true);
+    // sustos fuertes de esta partida: dónde aparece el "Fran" de espaldas y cuál es el segundo
+    D.flag('s1loc', Math.random() < 0.5 ? 'pasilloZ' : 'patio'); D.flag('s2', Math.random() < 0.5 ? 'espejo' : 'placard');
     D.after(2.5, () => { D.sfx('vibrate'); D.msg({ as: 'grupo', text: 'hola', time: '3:33', distorted: true }); });
     D.after(5, () => D.say('tahiel', '¿qué? ¿quién escribió eso?'));
     D.after(7, () => D.say('maxi', 'QUIEN MANDO ESO'));
@@ -146,11 +149,18 @@ const C1 = {
     if (it.id === 'llaves') { D.take('llaves'); D.flag('llaves', true); D.toast('Tienen las llaves del patio.'); D.checkpoint(11, 1.8, 'las llaves'); D.setStep(3); return true; }
     if (it.id === 'heladera') { D.door('puertaHeladera', true, by); D.after(4.5, () => D.door('puertaHeladera', 0)); }
     if (it.id === 'heladera') { if (once(D, 'scr_hel_' + by)) D.scare(by, { kind: 'heladera', post: it.text }); else D.toast(it.text, by); return true; }
-    if (it.id === 'espejo') { if (once(D, 'scr_esp_' + by)) D.scare(by, { kind: 'espejo', delay: 1.4, pre: 'Tu reflejo sonríe… tarde.' }); else D.toast('Ahora tu reflejo hace todo bien. Demasiado bien.', by); return true; }
+    if (it.id === 'espejo') { if (D.ws.flags.s2 === 'espejo' && D.ws.step >= 2 && D.strong('espejo', by, { noCalm: true })) return true; if (once(D, 'scr_esp_' + by)) D.scare(by, { kind: 'espejo', delay: 1.4, pre: 'Tu reflejo te mira. Parpadea un segundo tarde.' }); else D.toast('Ahora tu reflejo hace todo bien. Demasiado bien.', by); return true; }
     if (it.kind === 'lever') return D.lever(it, by, ['trabaA', 'trabaB'], () => { D.flag('trabas', true); D.door('porton', true); D.sfx('door', { x: 8, z: 22 }); D.toast('¡Se abrió el portón!'); D.checkpoint(8, 20.3, 'el portón'); D.setStep(4); });
     return false;
   },
-  onZone(D, id, by) { if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },
+  onPlayer(D, what, by, x = {}) {
+    // el placard: te escondés (o mirás adentro) y él ya está ahí
+    if ((what === 'hide' || what === 'look') && /placard/i.test(x.spot || '') && D.ws.flags.s2 === 'placard' && D.ws.step >= 2) D.strong('placard', by, { warn: what === 'hide' ? 'scene' : undefined, noCalm: true });
+  },
+  onZone(D, id, by) {
+    // "Fran" de espaldas en el pasillo (buscando las llaves) o en el patio (antes de salir)
+    if (id === D.ws.flags.s1loc && D.ws.step >= (id === 'patio' ? 4 : 2) && D.canStrong('amigo') && once(D, 's1go')) D.after(Math.random() * 3, () => D.strong('amigo', by, { who: 'fran', loc: 'la cocina' }));
+    if (id === 'salida' && D.ws.step >= 4 && needRec(D, 'gorra', by, 'Falta algo. La gorra negra de Tahiel quedó en su pieza: es un Recuerdo y sin ella no se puede seguir.')) D.end(); },
   onChoice(D, id, opt, by) {
     if (id !== 'c1_puerta') return;
     // el que le preguntó quién era le llamó la atención: el Quinto lo va a buscar primero en las persecuciones

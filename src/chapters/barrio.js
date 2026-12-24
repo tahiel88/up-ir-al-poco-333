@@ -140,6 +140,8 @@ const C2 = {
     D.after(6, () => D.msg({ as: 'grupo', text: 'los veo desde acá', time: '3:33', distorted: true }));
   },
   onStep(D, s) {
+    // la foto que se agranda sola: llega en algún momento del recorrido (distinto cada partida)
+    if (s === 1) D.after(15 + Math.random() * 45, () => D.ws.step < 3 && D.strong('foto', null));
     if (s === 2) {
       D.msg({ as: 'benja', fake: true, text: '📍 Ubicación: Plaza. vengan rápido' }); D.fakePin(-40, 40); D.fakePin(30, -40);
       D.after(2.5, () => D.say('benja', 'yo no mandé nada, forro. ¿Quién tiene mi celu?'));
@@ -218,7 +220,7 @@ const C2 = {
   },
   onZone(D, id, by) {
     if (id === 'kiosco' && D.ws.step === 0) D.setStep(1);
-    if (id === 'plaza' && D.ws.step === 2) { D.setStep(3); if (once(D, 'hamaca')) D.scare(by, { kind: 'hamaca', delay: 2.2, pre: 'Las hamacas se mueven solas. Las dos. Al mismo ritmo.' }); }
+    if (id === 'plaza' && D.ws.step === 2) { D.setStep(3); if (once(D, 'hamaca')) { D.scare(by, { kind: 'hamaca', delay: 2.2, pre: 'Las hamacas se mueven solas. Las dos. Al mismo ritmo.' }); D.after(9 + Math.random() * 8, () => D.strong('camara', by)); } }
     if (id === 'parada' && once(D, 'parada')) { D.ev({ k: 'bus' }); D.sfx('bus'); }
     if (id === 'ruta' && D.ws.step === 3 && once(D, 'ruta')) D.sfx('bus');
     if (id === 'ciber' && D.ws.step === 3) D.end();

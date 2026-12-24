@@ -194,6 +194,8 @@ const C6 = {
   onZone(D, id, by) {
     if (id === 'adentro' && D.ws.step === 0 && once(D, 'entro')) D.after(3, () => D.say('maxi', 'AMIGO NO SE VE NADA CON ESTE PASTO'));
     if (id === 'antena' && D.ws.step === 0) D.setStep(1);
+    // el pastizal que viene en línea recta (una vez, en algún momento del recorrido)
+    if (id === 'adentro' && once(D, 'pastoGo')) D.after(25 + Math.random() * 60, () => !D.ws.flags.ending && D.strong('pastizal', null));
     if (id === 'juntos' && D.ws.step === 2 && once(D, 'juntos')) { D.setStep(3); C6.nextRound(D); }
     if (id.startsWith('pozo') && D.time > (D.ws.flags['pz' + by] || 0)) {
       D.ws.flags['pz' + by] = D.time + 4; const p = D.players[by];
@@ -209,8 +211,8 @@ const C6 = {
     if (D.ws.flags.ending) return; D.flag('ending', true);
     const st = D.story, trapped = CHAR_ORDER.reduce((a, c) => ((st.huella[c] || 0) > (st.huella[a] || 0) ? c : a), CHAR_ORDER[0]);
     const bats = CHAR_ORDER.filter(c => D.players[c].ctrl === 'human').map(c => D.bat(c));
-    D.scare('all', { kind: 'final' });
-    D.after(2.5, () => D.ev({ k: 'ending', type, good: type === 'good', secret: type === 'good' && D.allNotes(), photo: 'tahiel', trapped, name, bat: bats.length ? Math.max(...bats) : 0, choices: st.choices }));
+    D.strong('final', 'all', { warn: 'scene', anyway: true });
+    D.after(5.5, () => D.ev({ k: 'ending', type, good: type === 'good', secret: type === 'good' && D.allNotes(), photo: 'tahiel', trapped, name, bat: bats.length ? Math.max(...bats) : 0, choices: st.choices }));
   },
   onName(D, name, by) {
     const n = name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

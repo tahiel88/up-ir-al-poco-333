@@ -96,9 +96,12 @@ export function updateAI(p, dt, G) {
   } else if (ghosts.length && qd > 9) {
     gx = cfg.respawn[0]; gz = cfg.respawn[1]; run = true;
     // muy lejos y sin nadie mirando: aparece cerca del punto de rescate (no se queda trabado contra una pared)
-    if (dist2(gx, gz, p.x, p.z) > 26 && !humans.some(h => !h.ghost && dist2(h.x, h.z, p.x, p.z) < 14)) { const n = (cfg.nodes || []).slice().sort((a, b) => dist2(a[0], a[1], gx, gz) - dist2(b[0], b[1], gx, gz))[0]; if (n) { p.x = p.tx = n[0]; p.z = p.tz = n[1]; } }
+    // si en 8 s no llegó (se traba contra paredes, no tiene mapa) y nadie vivo lo está mirando, aparece cerca del punto de rescate
+    ai.rescueT = (ai.rescueT || 0) + dt;
+    if ((dist2(gx, gz, p.x, p.z) > 26 || ai.rescueT > 8) && dist2(gx, gz, p.x, p.z) > 2.5 && !humans.some(h => !h.ghost && dist2(h.x, h.z, p.x, p.z) < 14)) { ai.rescueT = 0; const n = (cfg.nodes || []).slice().sort((a, b) => dist2(a[0], a[1], gx, gz) - dist2(b[0], b[1], gx, gz))[0]; if (n) { p.x = p.tx = n[0]; p.z = p.tz = n[1]; } }
     if (dist2(gx, gz, p.x, p.z) < 1.8) { ai.actT += dt; if (ai.actT > 1.5) { ai.actT = 0; G.hostAct(p.id, 'respawn', {}); } }
   } else if (leader) {
+    ai.rescueT = 0;
     // seguir detrás del líder, cada uno con su lugar
     const off = [[-1.2, 1.6], [1.2, 1.8], [0, 2.6], [-1.8, 2.8]][ai.idx % 4];
     const rx = Math.cos(leader.ry), rz = -Math.sin(leader.ry), bx = Math.sin(leader.ry), bz = Math.cos(leader.ry);

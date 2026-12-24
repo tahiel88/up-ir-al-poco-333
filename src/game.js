@@ -11,6 +11,7 @@ import { Audio } from './audio.js';
 import { PhoneUI } from './phone-ui.js';
 import { Voice } from './voice.js';
 import { Scare } from './screamer.js';
+import { ScareDirector } from './scaredir.js';
 import { Phone, clockText, CALL_COST } from './phone.js';
 import { setTarget, snapDoor, updateDoors, shakeDoor, sideAway } from './doors.js';
 import { CHARACTERS, CHAR_ORDER, GROUP_NAME, COLLECTIBLES, QUINTO_LINES, RECUERDOS, RECUERDO_ORDER, STORY } from './data.js';
@@ -37,13 +38,14 @@ export class Game {
     for (const id of CHAR_ORDER) this.players[id] = { id, x: 0, z: 0, ry: 0, flash: false, ghost: false, hidden: false, running: false, ctrl: o.roster[id].ctrl, peer: o.roster[id].peer, vis_speed: 0 };
     this.me = this.players[this.myChar]; this.local = new LocalPlayer(this.me);
     this.brain = new QuintoBrain(); this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
-    this.D = this.makeDirector();
+    this.D = this.makeDirector(); this.SD = new ScareDirector(this);
+    if (/[?&]debug\b/.test(location.search)) window.__S = Scare;
     this.initRender(); this.initHUD(); this.bindNet(); this.phone = new Phone(this);
     PhoneUI.init({
       onSend: t => this.isHost ? this.D.msg({ as: this.myChar, text: t, real: true, human: true }) : this.net.toHost({ t: 'chat', text: t }),
       onOpen: () => { Input.typing = true; document.exitPointerLock?.(); this.isHost ? this.chapter?.onPhone?.(this.D) : this.net.toHost({ t: 'phone' }); },
       onClose: () => { Input.typing = false; },
-      onPhoto: m => Scare.play({ kind: 'foto' }, this),
+      onPhoto: m => Scare.glitch(),
       onMemory: id => this.playMemory(id),
       onAudio: m => this.playAudioMsg(m),
       onApp: a => { if (a === 'cam') this.phone.setCam(true); if (a === 'light') this.phone.toggleLight(); },
@@ -194,7 +196,7 @@ export class Game {
     this.enemy = { x: 0, z: -999, ry: 0, vis: false, state: 'off', tx: 0, tz: -999, tr: 0 };
     if (this.isHost) {
       this.brain = new QuintoBrain(); this.brain.nodes = cfg.nodes; this.caughtAt = {};
-      this.story = normStory(this.story, n);
+      this.story = normStory(this.story, n); this.SD.reset(n);
       this.ws = { ch: n, step: 0, flags: {}, taken: {}, doors: {}, levers: {}, need: null, story: this.story, clock: 0, fakePins: [] };
       for (const it of W.inter) if (it.kind === 'recuerdo' && this.story.rec[it.id]) this.ws.taken[it.id] = true;
       this.saveRun();
@@ -249,7 +251,12 @@ export class Game {
       toast(text, to) { G.emitEv({ k: 'toast', text, to }); },
       say(char, text, o = {}) { if (G.players[char].ctrl === 'human' && !o.force) return; G.emitEv({ k: 'say', char, text, x: o.x, z: o.z }); },
       sfx(name, a = {}, to) { G.emitEv({ k: 'sfx', name, ...a, to }); },
+      // momento chico (ahora es sólo tensión: sin cara)
       scare(to, o = {}) { G.emitEv({ k: 'scr', ...o, to: to === 'all' ? undefined : to }); },
+      // susto FUERTE (máx. 2 por capítulo, sin repetir). to: id, 'all' o null = el que está más solo
+      strong(kind, to, o = {}) { return G.SD.strong(kind, to, o); },
+      canStrong(kind) { return G.SD.can(kind); },
+      tension(to, kind) { G.SD.tension(to, kind); },
       call(to, o = {}) { G.emitEv({ k: 'call', to, ...o }); },
       // respuestas para elegir en el chat: options [{id, text}]; si nadie elige, va la primera
       choice(id, prompt, options, o = {}) {
@@ -329,6 +336,7 @@ export class Game {
   hostAct(by, id, extra = {}) {
     const p = this.players[by]; if (!p) return;
     const W = this.world;
+    if (id.startsWith('ev:')) { this.chapter?.onPlayer?.(this.D, id.slice(3), by, extra); return; }
     if (id === 'respawn') {
       if (p.ghost || dist2(p.x, p.z, this.chapterCfg.respawn[0], this.chapterCfg.respawn[1]) > 3.5) return;
       const ids = CHAR_ORDER.filter(c => this.players[c].ghost); if (!ids.length) return;
@@ -417,10 +425,13 @@ export class Game {
       }
       case 'sfx': this.playSfx(e); break;
       case 'scr': {
+        if (e.strong) { Scare.play(e, this); break; }
+        // los sustos chicos de antes ahora son sólo tensión: el texto, un silencio y un poco de estática
         if (e.pre) this.hud.toast(e.pre);
-        setTimeout(() => { Scare.play(e, this); this.local.damageSanity(e.fake ? 10 : 25); if (e.post) setTimeout(() => this.hud.toast(e.post), 1500); }, (e.delay || 0) * 1000);
+        setTimeout(() => { Audio.staticBurst(0.25, 0.08); Scare.tensionMoment({ kind: 'silencio' }, this); this.local.damageSanity(e.fake ? 4 : 8); if (e.post) setTimeout(() => this.hud.toast(e.post), 1500); }, (e.delay || 0) * 1000);
         break;
       }
+      case 'tens': Scare.tensionMoment(e, this); break;
       case 'call': this.incomingCall(e); break;
       case 'sanity': if (e.to === this.myChar) this.local.damageSanity(e.v || 10); break;
       case 'doorShake': { const d = W.doors[e.id]; if (d) shakeDoor(d); break; }
@@ -432,7 +443,7 @@ export class Game {
       case 'caught': {
         const p = this.players[e.id]; p.ghost = true; setGhost(this.models[e.id], true);
         if (e.id === this.myChar) {
-          Scare.play({ kind: 'atrapado' }, this); this.local.damageSanity(30);
+          Scare.caught(this); this.local.damageSanity(30);
           if (me.hidden) this.unhide(); this.phone.stopCharge(); this.phone.setCamQuiet(); this.phone.light = false; this.local.flashOn = false;
           setTimeout(() => { me.x = this.chapterCfg.respawn[0] + 1.5; me.z = this.chapterCfg.respawn[1]; this.hud.toast('Quedaste "en el grupo". Tus amigos te pueden rescatar en el punto de RESCATE.'); }, 1400);
         } else { this.hud.toast(`${CHARACTERS[e.id].name} quedó "en el grupo".`); Audio.staticBurst(0.5, 0.3); }
@@ -616,7 +627,7 @@ export class Game {
         this.D.msg({ as: 'grupo', text: '3:40', time: '3:40', distorted: true }); this.dread = 5 * 7; this.D.sfx('static', { v: 0.6 });
       }
     }
-    this.hostDoors(dt); this.hostGhosts();
+    this.hostDoors(dt); this.hostGhosts(); this.SD.update(dt);
     // pines falsos del Quinto en el mapa
     if (this.brain.state !== 'off' && this.time > (this.fakePinT ?? 25)) {
       this.fakePinT = this.time + 50 + Math.random() * 40; const n = this.chapterCfg.nodes[(Math.random() * this.chapterCfg.nodes.length) | 0];
@@ -678,7 +689,7 @@ export class Game {
       if (ans) {
         this.phone.add(-CALL_COST);
         if (e.clue) { const v = $('#vcall'); v.querySelector('.v-name').textContent = e.from ? CHARACTERS[e.from].name : '████████'; v.querySelector('.v-text').textContent = e.clue; v.classList.add('on'); Audio.staticBurst(0.5, 0.15); setTimeout(() => v.classList.remove('on'), 4500 + e.clue.length * 40); }
-        else { Scare.play({ kind: 'videollamada' }, this); this.local.damageSanity(25); }
+        else { const v = $('#vcall'); v.querySelector('.v-name').textContent = '████████'; v.querySelector('.v-text').textContent = '(la cámara muestra una pieza a oscuras… y se escucha respirar)'; v.classList.add('on'); Audio.breath(me.x + 1, me.z); this.local.damageSanity(10); setTimeout(() => v.classList.remove('on'), 4000); }
       } else if (ans === false) { this.hud.toast('Cortaste.'); this.local.damageSanity(4); }
       else { this.hud.toast(`Llamada perdida de ${e.from ? CHARACTERS[e.from].name : '████████'}. Sonó todo el tiempo…`); this.local.damageSanity(8); }
     }, { video: e.video, onRing: () => this.sendNoise(me.x, me.z, 1.3) });
@@ -689,13 +700,14 @@ export class Game {
     const me = this.me; this.phone.ear(m.trap ? 3 : 4);
     Audio.staticBurst(0.6, 0.18);
     if (m.silent) { Audio.staticBurst(0.3, 0.05); this.hud.subtitle('🎧 audio · 0:47', '(…silencio total. Ni respiración.)', '#889'); return; }
-    if (m.trap) { Audio.whisper(3, 0.45); this.local.damageSanity(12); this.sendNoise(me.x, me.z, 1.4); this.hud.subtitle('🎧 audio', '(respiración… y tu nombre, muy bajito)', '#c66'); if (Math.random() < 0.4) setTimeout(() => Scare.play({ kind: 'audio', fake: true }, this), 2600); }
+    if (m.trap) { Audio.whisper(3, 0.45); this.local.damageSanity(12); this.sendNoise(me.x, me.z, 1.4); this.hud.subtitle('🎧 audio', '(respiración… y tu nombre, muy bajito)', '#c66'); }
     else if (m.clue) { Audio.babble(14, 140, 0.18); this.hud.subtitle(`🎧 ${m.name || 'audio'}`, m.clue, m.color || '#9c9'); }
     else { Audio.babble(12, m.pitch || 150, 0.18); Audio.whisper(2, 0.2); }
   }
   // susto mientras cargás el celu (por ahora tensión; el screamer completo llega con el rediseño del Quinto)
   chargeScare() {
     const me = this.me;
+    if (this.ws?.ch === 5 && !this.ws.story?.scares?.used?.includes('carga')) { this.sendAct('ev:carga'); return; }
     if (Math.random() < 0.5) { Audio.knock(3, me.x - Math.sin(me.ry) * -4, me.z - Math.cos(me.ry) * -4); this.hud.toast('Golpearon atrás tuyo. No te muevas o se corta la carga.'); }
     else { Audio.whisper(2.5, 0.35); this.hud.toast('En la pantalla negra del celu se refleja alguien atrás tuyo.'); this.local.damageSanity(10); }
   }
@@ -722,9 +734,9 @@ export class Game {
     const me = this.me; if (me.ghost) return;
     const L = this.local;
     // sin linterna de verdad (o sin pilas), se usa la del celu, que es más débil y gasta batería
-    if (this.ws?.flags?.noflash || (!L.flashOn && L.battery <= 0 && L.pilas <= 0)) { this.phone.toggleLight(); if (this.phone.light) this.hud.toast('Linterna del celu: alumbra poco y gasta batería.'); return; }
+    if (this.ws?.flags?.noflash || (!L.flashOn && L.battery <= 0 && L.pilas <= 0)) { this.phone.toggleLight(); this.onFlashToggle?.(this.phone.light); if (this.phone.light) this.hud.toast('Linterna del celu: alumbra poco y gasta batería.'); return; }
     if (L.battery <= 0 && !L.flashOn) this.usePila();
-    L.flashOn = !L.flashOn; if (L.flashOn) this.phone.light = false; Audio.click();
+    L.flashOn = !L.flashOn; if (L.flashOn) this.phone.light = false; Audio.click(); this.onFlashToggle?.(L.flashOn);
     if (L.flashOn) this.sendNoise(me.x, me.z, 0.4);
   }
   usePila() { if (this.local.pilas <= 0) return; this.local.pilas--; this.local.battery = Math.min(100, this.local.battery + 55); this.hud.toast(`Cambiaste las pilas. Batería ${this.local.battery | 0}%`); }
@@ -744,9 +756,9 @@ export class Game {
     const it = this.focus; if (!it) return;
     if (it.kind === 'hide') {
       this.local.hideSpot = it; this.local.preHide = [me.x, me.z]; me.hidden = true; this.local.flashOn = false; this.phone.light = false; this.phone.setCamQuiet();
-      this.hud.toast(isTouch ? 'Escondido. ✋ para salir.' : 'Escondido. E para salir.'); Audio.door(); return;
+      this.hud.toast(isTouch ? 'Escondido. ✋ para salir.' : 'Escondido. E para salir.'); Audio.door(); this.sendAct('ev:hide', { spot: it.id }); return;
     }
-    if (it.kind === 'look' && !it.host) { this.hud.examine(it.text); return; }
+    if (it.kind === 'look' && !it.host) { this.hud.examine(it.text); if (it.ev) this.sendAct('ev:' + it.ev, { spot: it.id }); return; }
     if (it.kind === 'enchufe') { this.phone.startCharge(it); return; }
     if (it.kind === 'fakedoor') { Audio.knock(1, it.x, it.z); this.hud.examine(this.phone.cam ? 'Por la cámara se ve clarito: no hay puerta. Es pared.' : 'El picaporte no gira. Es como si del otro lado no hubiera nada… Mirala con la cámara del celu.'); return; }
     if (it.kind === 'keypad') { this.hud.keypad(code => this.sendAct(it.id, { code })); return; }
@@ -785,6 +797,7 @@ export class Game {
     let fi = real ? 55 * (L.battery < 20 ? 0.4 + L.battery / 35 : 1) : cel ? 16 : 0;
     this.flash.distance = real ? 24 : 11; this.flash.angle = real ? 0.5 : 0.62;
     if (qd < 12 && this.me.flash && Math.random() < 0.15 * (1 - qd / 12) * 3) fi *= Math.random() * 0.3;
+    if (Scare.tension && Math.random() < 0.12) fi *= Math.random() * 0.2; // antes de un susto, la linterna falla
     this.flash.intensity = fi;
   }
   quintoDist() { return this.enemy.vis ? dist2(this.enemy.x, this.enemy.z, this.me.x, this.me.z) : 999; }
@@ -798,7 +811,10 @@ export class Game {
     }
     const near = clamp(1 - d / 16, 0, 1); this.qNear = near;
     Audio.setStatic(near * 0.12);
-    Audio.heartbeat(Math.max(near, this.local.sanity < 30 ? 0.4 : 0), dt);
+    Audio.heartbeat(Math.max(near, this.local.sanity < 30 ? 0.4 : 0, this.forceHeart || 0), dt);
+    // cerca y sin perseguirte: se lo escucha respirar
+    this.breathT = (this.breathT || 0) - dt;
+    if (E.vis && E.state !== 'chase' && d < 9 && this.breathT <= 0) { this.breathT = 2.5 + Math.random() * 2; Audio.breath(E.x, E.z); }
     this.vibT = (this.vibT || 0) - dt;
     if (near > 0.3 && this.vibT <= 0) { this.vibT = 2.2 - near * 1.5; try { navigator.vibrate?.(60 + near * 120); } catch { } }
     if (E.state === 'chase' && !this.wasChase && d < 20) { Audio.staticBurst(0.6, 0.3); if (this.dog) this.dog.gone = true; }
@@ -813,6 +829,7 @@ export class Game {
       let on = !l.broken;
       if (on && E.vis && dist2(l.x, l.z, E.x, E.z) < 12) on = false; // los faroles se apagan cuando pasa
       if (on && l.flicker) on = Math.sin(t * 13 + l.x) + Math.sin(t * 7.1 + l.z * 3) > -1.2;
+      if (on && Scare.tension && Math.sin(t * 23 + l.x * 2) + Math.sin(t * 9.3 + l.z) > 1.1) on = false; // antes de un susto las luces fallan
       l.on = on; l.bulb.material.color.setHex(on ? (l.indoor ? 0xffe8c8 : 0xffa040) : 0x1a1a1a);
     }
     this.lampT = (this.lampT || 0) - dt;
@@ -879,7 +896,11 @@ export class Game {
     // la cámara del celu muestra la imagen con un poquito de retraso
     const cam = this.phone.cam, r0 = this.camera.rotation.y, p0 = this.camera.rotation.x;
     if (cam) { this.camera.rotation.y = this.phone.lag.ry; this.camera.rotation.x = this.phone.lag.pitch; }
+    // un susto puede mostrar otra cámara (la foto desde atrás tuyo, la videollamada con vos mismo)
+    const o = this.camOverride, mine = this.models[this.myChar];
+    if (o) { this.savedCam = this.savedCam || [new THREE.Vector3(), new THREE.Quaternion()]; this.savedCam[0].copy(this.camera.position); this.savedCam[1].copy(this.camera.quaternion); this.camera.position.set(o.x, o.y, o.z); this.camera.lookAt(o.lx, o.ly, o.lz); if (o.self && mine) mine.visible = true; }
     this.renderInner(sanity);
+    if (o) { this.camera.position.copy(this.savedCam[0]); this.camera.quaternion.copy(this.savedCam[1]); if (o.self && mine) mine.visible = false; }
     if (cam) { this.camera.rotation.y = r0; this.camera.rotation.x = p0; }
     this.hud.lowFx(sanity, this.qNear);
   }
@@ -1006,7 +1027,8 @@ function trainFx(W, mode, G) {
     c.fillStyle = '#000'; c.fillRect(20, 28, 9, 7); c.fillRect(36, 28, 9, 7); c.fillStyle = '#fff'; c.fillRect(24, 31, 2, 2); c.fillRect(40, 31, 2, 2); c.fillStyle = '#200'; c.fillRect(18, 48, 28, 2);
     const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
     faces = new THREE.Group(); const geo = new THREE.PlaneGeometry(0.7, 0.8);
-    for (let i = 0; i < 4; i++) for (let k = -3; k <= 3; k++) for (const sx of [-1.53, 1.53]) { const f = new THREE.Mesh(geo, mat); f.position.set(sx, 1.45, i * 18.5 + k * 2.2); f.rotation.y = sx > 0 ? PI2 / 4 : -PI2 / 4; faces.add(f); }
+    // en todos los vagones menos el último (el de atrás, i = 0): ése pasa vacío
+    for (let i = 1; i < 4; i++) for (let k = -3; k <= 3; k++) for (const sx of [-1.53, 1.53]) { const f = new THREE.Mesh(geo, mat); f.position.set(sx, 1.45, i * 18.5 + k * 2.2); f.rotation.y = sx > 0 ? PI2 / 4 : -PI2 / 4; faces.add(f); }
     tr.add(faces);
   }
   return {

@@ -134,7 +134,12 @@ const C4 = {
     return false;
   },
   onZone(D, id, by) {
-    if (id === 'adentro' && D.ws.step === 0) D.setStep(1);
+    if (id === 'adentro' && D.ws.step === 0) {
+      D.setStep(1);
+      // las torres se prenden y está en el medio de la cancha (a quien esté lejos del centro)
+      const go = (n = 0) => { const h = D.randomHuman(); const p = h && D.players[h]; if (p && Math.hypot(p.x, p.z) > 8 && Math.abs(p.x) < 32 && Math.abs(p.z) < 22) D.strong('torres', h); else if (n < 8) D.after(8, () => go(n + 1)); };
+      D.after(12 + Math.random() * 30, go);
+    }
     if (id === 'centro' && D.ws.step === 1 && once(D, 'centro')) D.say('benja', 'acá hay algo que brilla… pero sólo se ve a oscuras, genio');
     if (id === 'centro' && D.ws.step === 1 && !D.ws.flags.oscuro && D.time > (D.ws.flags.needT || 0)) {
       D.ws.flags.needT = D.time + 20; const ai = D.nearestAI(35.2, -33.2);
@@ -142,7 +147,7 @@ const C4 = {
       else D.toast('Alguien tiene que bajar la llave de las torres en la cabina.', by);
     }
     if (id === 'duchas' && once(D, 'duchas')) D.scare(by, { kind: 'duchas', delay: 2, pre: 'Las duchas gotean… y en una, abajo del agua, hay alguien parado de espaldas.' });
-    if (id === 'tunel' && D.ws.step === 2) D.setStep(3);
+    if (id === 'tunel' && D.ws.step === 2) { D.setStep(3); D.after(0.5, () => D.strong('pasillo', by)); }
     if (id === 'salida' && D.ws.step === 3) D.end();
   },
 };

@@ -1,5 +1,5 @@
 // audio.js — todo el sonido sintetizado con Web Audio API (sin archivos).
-let ctx = null, master, sfx, amb, noiseBuf;
+let ctx = null, master, sfx, amb, hb, noiseBuf;
 let listener = { x: 0, z: 0, ry: 0 };
 let droneNodes = null, rainNodes = null, heartTimer = 0, heartRate = 0;
 let staticGain = null;
@@ -9,12 +9,15 @@ export const Audio = {
   init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    // limitador final: ningún susto pasa de un volumen seguro
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; lim.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.8; master.connect(lim);
     // compresor para que los screamers no saturen feo
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6;
     comp.connect(master);
     sfx = ctx.createGain(); sfx.connect(comp);
     amb = ctx.createGain(); amb.gain.value = 0.7; amb.connect(comp);
+    hb = ctx.createGain(); hb.gain.value = 1; hb.connect(comp); // latidos: siguen sonando cuando se apaga todo lo demás
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -101,13 +104,53 @@ export const Audio = {
   stopRain() { if (rainNodes) { rainNodes.stop(); rainNodes = null; } },
 
   // latidos: rate 0 = apagado, 1 = rápido
+  beat(f, d, v, delay) { if (!ctx) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); this.env(g, t, 0.01, v, d); o.connect(g); g.connect(hb); o.start(t); o.stop(t + d + 0.05); },
+  // anticipación: el ambiente se apaga casi del todo (quedan los latidos)
+  duck(on, secs = 0.8) { if (!ctx) return; const t = ctx.currentTime; for (const n of [sfx, amb]) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(on ? 0.06 : n === amb ? 0.7 : 1, t, secs / 3); } },
+  // después del susto: silencio total un segundo
+  silence(secs = 1) { if (!ctx) return; const t = ctx.currentTime, v = master.gain.value || 0.8; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(0, t); master.gain.setValueAtTime(0, t + secs); master.gain.linearRampToValueAtTime(v, t + secs + 0.4); },
+  // respiración húmeda: aire filtrado con un gorgoteo, del lado donde está
+  breath(x, z) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [d0, len, f] of [[0, 1.1, 520], [1.3, 1.4, 380]]) {
+      const n = this.noise(), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.4;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t + d0); g.gain.exponentialRampToValueAtTime(0.32, t + d0 + len * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + d0 + len);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 9 + Math.random() * 5; lg.gain.value = 0.12; lfo.connect(lg); lg.connect(g.gain);
+      n.connect(bp); bp.connect(g); g.connect(this.spatial(x, z, 12, 1.1)); n.start(t + d0, Math.random()); n.stop(t + d0 + len + 0.05); lfo.start(t + d0); lfo.stop(t + d0 + len);
+    }
+  },
+  // pasos en el techo: golpes sordos y lentos arriba tuyo
+  roofSteps(n = 5) { for (let i = 0; i < n; i++) { const d = i * (0.55 + Math.random() * 0.1); this.tone(52, 0.16, 'sine', 0.5, undefined, undefined, d); this.burst(0.06, 'lowpass', 260, 0.35, undefined, undefined, d); } },
+  // risa de Tahiel (JAJSJSJS) deformada: sílabas cortadas que bajan de tono
+  laughWarped(delay = 0, vol = 0.5) {
+    if (!ctx) return;
+    for (let i = 0; i < 8; i++) {
+      const t = ctx.currentTime + delay + i * 0.11, o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(420 - i * 28 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(150 - i * 8, t + 0.09);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = i % 2 ? 2600 : 900; f.Q.value = 3;
+      const g = ctx.createGain(); this.env(g, t, 0.005, vol, 0.1); o.connect(f); f.connect(g); g.connect(sfx); o.start(t); o.stop(t + 0.12);
+      if (i % 2) this.burst(0.06, 'highpass', 4000, vol * 0.5, undefined, undefined, delay + i * 0.11);
+    }
+  },
+  // "BURRO" de Maxi, estirado y desafinado: dos sílabas con formantes
+  burroWarped(delay = 0, vol = 0.6) {
+    if (!ctx) return;
+    [[0, 0.22, 180, 700], [0.24, 0.5, 150, 520]].forEach(([d, len, f0, form]) => {
+      const t = ctx.currentTime + delay + d, o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 0.55, t + len);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = form; f.Q.value = 4;
+      const ws = ctx.createWaveShaper(); ws.curve = distCurve(60);
+      const g = ctx.createGain(); this.env(g, t, 0.01, vol, len); o.connect(ws); ws.connect(f); f.connect(g); g.connect(sfx); o.start(t); o.stop(t + len + 0.05);
+    });
+    this.burst(0.05, 'bandpass', 1800, vol * 0.6, undefined, undefined, delay); // la "b"
+  },
   heartbeat(rate, dt) {
     heartRate = rate; if (!ctx || rate <= 0.05) return;
     heartTimer -= dt;
     if (heartTimer <= 0) {
       heartTimer = 1.1 - rate * 0.65;
       const v = 0.25 + rate * 0.5;
-      this.tone(55, 0.12, 'sine', v); this.tone(48, 0.14, 'sine', v * 0.8, undefined, undefined, 0.18);
+      this.beat(55, 0.12, v, 0); this.beat(48, 0.14, v * 0.8, 0.18);
     }
   },
 
@@ -277,17 +320,31 @@ export const Audio = {
     const ws = ctx.createWaveShaper(); ws.curve = distCurve(40); const g = ctx.createGain(); this.env(g, t, 0.02, 0.6, 1.0);
     o.connect(f); f.connect(ws); ws.connect(g); g.connect(this.spatial(x, z)); o.start(t); o.stop(t + 1.1);
   },
-  screamer(fake = false) {
+  // golpe de sonido del susto (< 1 s): ruido distorsionado + tono agudo disonante + la risa o el "BURRO" deformados
+  screamer(kind = 'full', voice) {
     if (!ctx) return;
-    const t = ctx.currentTime; const vol = fake ? 0.35 : 1.0; const dur = fake ? 0.7 : 1.5;
+    const t = ctx.currentTime, short = kind === 'short', vol = short ? 0.4 : 0.55, dur = short ? 0.45 : 0.8;
     const n = this.noise(); const ws = ctx.createWaveShaper(); ws.curve = distCurve(400);
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     n.connect(ws); ws.connect(g); g.connect(sfx); n.start(t); n.stop(t + dur);
     const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(2400, t); o.frequency.exponentialRampToValueAtTime(900, t + dur);
     const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.setValueAtTime(3100, t); o2.frequency.exponentialRampToValueAtTime(1300, t + dur);
-    const g2 = ctx.createGain(); g2.gain.setValueAtTime(vol * 0.5, t); g2.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const g2 = ctx.createGain(); g2.gain.setValueAtTime(vol * 0.35, t); g2.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g2); o2.connect(g2); g2.connect(sfx); o.start(t); o2.start(t); o.stop(t + dur); o2.stop(t + dur);
-    this.tone(40, dur, 'sine', vol);
+    this.tone(40, dur, 'sine', vol); this.tone(1760, dur * 0.8, 'sine', 0.14); this.tone(1865, dur * 0.8, 'sine', 0.14);
+    if (!short) { const v = voice || (Math.random() < 0.5 ? 'risa' : 'burro'); if (v === 'risa') this.laughWarped(0.03, 0.4); else this.burroWarped(0.03, 0.45); }
+  },
+  // sonido "normal" de fondo que después se corta de golpe (aviso de susto). Devuelve { stop() }.
+  normal(kind = 'cumbia', x, z) {
+    if (!ctx) return null;
+    const out = ctx.createGain(); out.gain.value = 1; out.connect(this.spatial(x, z, 30, 1)); const t = ctx.currentTime, nodes = [];
+    const osc = (f, type, at, len, v, dest = out) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const g = ctx.createGain(); this.env(g, t + at, 0.01, v, len); o.connect(g); g.connect(dest); o.start(t + at); o.stop(t + at + len + 0.05); nodes.push(o); };
+    const nz = (at, len, type, f, v, dest = out) => { const b = this.noise(); const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; const g = ctx.createGain(); this.env(g, t + at, 0.005, v, len); b.connect(fl); fl.connect(g); g.connect(dest); b.start(t + at, Math.random()); b.stop(t + at + len + 0.05); nodes.push(b); };
+    if (kind === 'cumbia') { const bass = [98, 98, 131, 123]; for (let i = 0; i < 30; i++) { osc(bass[(i >> 1) % 4], 'triangle', i * 0.4, 0.22, 0.16); if (i % 2) nz(i * 0.4 + 0.2, 0.1, 'highpass', 5000, 0.08); if (i % 4 === 0) osc(392 + (i % 8 ? 0 : 49), 'square', i * 0.4, 0.3, 0.03); } }
+    else if (kind === 'tele') { for (let i = 0; i < 24; i++) osc(150 + Math.random() * 90, 'sawtooth', i * 0.26, 0.18, 0.04); nz(0, 8, 'bandpass', 1500, 0.05); }
+    else if (kind === 'radio') { for (let i = 0; i < 20; i++) osc([262, 330, 392, 330][i % 4] * (1 + (i % 8 > 3) * 0.12), 'triangle', i * 0.35, 0.3, 0.06); nz(0, 8, 'highpass', 3000, 0.04); }
+    else { for (let i = 0; i < 9; i++) { osc(520 + Math.random() * 120, 'sawtooth', i * 0.7 + Math.random() * 0.2, 0.12, 0.12); osc(380, 'sawtooth', i * 0.7 + 0.16, 0.1, 0.08); } }
+    return { stop() { const n = ctx.currentTime; out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(0, n); nodes.forEach(o => { try { o.stop(n + 0.01); } catch { } }); } };
   },
   ringtone(times = 3) { for (let i = 0; i < times; i++) { this.tone(660, 0.3, 'triangle', 0.18, undefined, undefined, i * 1.1); this.tone(880, 0.3, 'triangle', 0.18, undefined, undefined, i * 1.1 + 0.35); } },
   pickup() { this.tone(660, 0.07, 'triangle', 0.15); this.tone(990, 0.1, 'triangle', 0.15, undefined, undefined, 0.07); },

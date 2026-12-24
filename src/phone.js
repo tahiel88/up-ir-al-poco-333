@@ -54,7 +54,7 @@ export class Phone {
     if (v && (G.me.ghost || G.me.hidden)) return;
     this.cam = v; Audio.click();
     G.camera.layers[v ? 'enable' : 'disable'](LAYER_CAM); G.camera.layers[v ? 'disable' : 'enable'](LAYER_NORMAL);
-    document.getElementById('camui').classList.toggle('on', v);
+    document.getElementById('camui').classList.toggle('on', v); G.onCamToggle?.(v);
     if (v) { this.lag.ry = G.me.ry; this.lag.pitch = G.local.pitch; PhoneUI.toggle(false); G.hud.toast('Cámara: muestra lo que no se ve. Gasta mucha batería. (C / 📷 para bajar el celu)'); }
   }
   toggleLight(v = !this.light) {
